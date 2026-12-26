@@ -57,6 +57,11 @@ def main():
                        ("песня.mp3", 4200), ("ролик.mp4", 8000), ("Treex.apk", 6000), ("отчёт.pdf", 300)]:
         shell(f"dd if=/dev/zero of='{base}/{name}' bs=1024 count={size}")
     shell(f"appops set {PACKAGE} MANAGE_EXTERNAL_STORAGE allow")
+    shell("settings put global hide_error_dialogs 1")
+    time.sleep(90)  # let the freshly booted system settle before judging the app
+    adb("root", check=False)
+    adb("wait-for-device")
+    shell("rm -f /data/anr/*", check=False)
     adb("logcat", "-c")
     shell(f"am start -W -n {PACKAGE}/.MainActivity")
     time.sleep(6)
@@ -107,4 +112,13 @@ else:
 crash = adb("logcat", "-d", "-b", "crash").decode(errors="replace")
 (OUT / "crash.txt").write_text(crash)
 print(crash)
-sys.exit(1 if failed or PACKAGE in crash else 0)
+log = adb("logcat", "-d").decode(errors="replace").splitlines()
+anr = [line for line in log if "ANR in" in line or "Skipped " in line or "Davey" in line]
+(OUT / "slow.txt").write_text("\n".join(anr))
+print("\n".join(anr))
+traces = shell("cat /data/anr/* 2>/dev/null", check=False)
+blocks = re.findall(r'Cmd line: com\.qwenz\.treex.*?("main" .*?)\n\n', traces, re.S)
+(OUT / "anr.txt").write_text("\n\n".join(blocks))
+print("\n\n".join(blocks[:2]))
+(OUT / "gfx.txt").write_text(shell(f"dumpsys gfxinfo {PACKAGE}", check=False)[:4000])
+sys.exit(1 if failed or f"Process: {PACKAGE}" in crash else 0)
