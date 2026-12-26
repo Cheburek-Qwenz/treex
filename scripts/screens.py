@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Install the release APK on an emulator, walk the main screens and save screenshots."""
+import pathlib
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+OUT = pathlib.Path("screens")
+OUT.mkdir(exist_ok=True)
+PACKAGE = "com.qwenz.treex"
+
+
+def adb(*args, check=True):
+    return subprocess.run(["adb", *args], check=check, capture_output=True).stdout
+
+
+def shell(command, check=True):
+    return adb("shell", command, check=check).decode(errors="replace")
+
+
+def shot(name):
+    time.sleep(2.5)
+    (OUT / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p"))
+
+
+def find(label):
+    for _ in range(5):
+        shell("uiautomator dump /sdcard/ui.xml", check=False)
+        root = ET.fromstring(adb("exec-out", "cat", "/sdcard/ui.xml"))
+        for node in root.iter("node"):
+            if label in (node.get("text"), node.get("content-desc")):
+                x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
+                return (x1 + x2) // 2, (y1 + y2) // 2
+        time.sleep(1.5)
+    raise LookupError(label)
+
+
+def tap(label):
+    x, y = find(label)
+    shell(f"input tap {x} {y}")
+
+
+def hold(label):
+    x, y = find(label)
+    shell(f"input swipe {x} {y} {x} {y} 900")
+
+
+def main():
+    adb("install", "-r", "Treex.apk")
+    base = "/sdcard/Demo"
+    for folder in ["Фото/2025", "Фото/2026", "Проекты/treex/src", "Загрузки"]:
+        shell(f"mkdir -p '{base}/{folder}'")
+    for name, size in [("Фото/2026/зима.jpg", 120), ("Фото/обложка.png", 40), ("Проекты/treex/README.md", 4),
+                       ("Проекты/treex/src/Main.kt", 9), ("заметки.txt", 2), ("архив.zip", 900),
+                       ("песня.mp3", 4200), ("ролик.mp4", 8000), ("Treex.apk", 6000), ("отчёт.pdf", 300)]:
+        shell(f"dd if=/dev/zero of='{base}/{name}' bs=1024 count={size}")
+    shell(f"appops set {PACKAGE} MANAGE_EXTERNAL_STORAGE allow")
+    adb("logcat", "-c")
+    shell(f"am start -W -n {PACKAGE}/.MainActivity")
+    time.sleep(6)
+    shot("01-root")
+    tap("Demo")
+    shot("02-folder")
+    tap("Развернуть Проекты")
+    tap("Развернуть treex")
+    tap("Развернуть Фото")
+    shot("03-tree")
+    hold("заметки.txt")
+    shot("04-selection")
+    tap("Ещё")
+    shot("05-selection-menu")
+    tap("Свойства")
+    shot("06-info")
+    tap("Готово")
+    tap("Снять выделение")
+    tap("Вид")
+    shot("07-view-menu")
+    shell("input keyevent BACK")
+    time.sleep(1)
+    tap("Создать")
+    tap("Папку")
+    shot("08-new-folder")
+    tap("Отмена")
+    tap("Места")
+    shot("09-places")
+    shell("input keyevent BACK")
+    time.sleep(1)
+    tap("Поиск")
+    time.sleep(1)
+    shell("input text Main")
+    shot("10-search")
+    shell("cmd uimode night yes")
+    time.sleep(4)
+    shot("11-dark")
+
+
+try:
+    main()
+except Exception as error:  # keep whatever was captured and the reason
+    print("FAILED:", repr(error))
+    shot("zz-failure")
+    failed = True
+else:
+    failed = False
+crash = adb("logcat", "-d", "-b", "crash").decode(errors="replace")
+(OUT / "crash.txt").write_text(crash)
+print(crash)
+sys.exit(1 if failed or PACKAGE in crash else 0)
