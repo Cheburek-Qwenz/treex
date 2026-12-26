@@ -34,9 +34,10 @@ def nodes():
         return []
 
 
-def find(label):
+def find(label, last=False):
     for _ in range(8):
-        for node in nodes():
+        found = nodes()
+        for node in reversed(found) if last else found:
             if label in (node.get("text"), node.get("content-desc")):
                 x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
                 return (x1 + x2) // 2, (y1 + y2) // 2
@@ -56,14 +57,62 @@ def wait_out_the_software_gpu():
             tap("Wait")
 
 
-def tap(label):
-    x, y = find(label)
+def tap(label, last=False):
+    x, y = find(label, last)
     shell(f"input tap {x} {y}")
 
 
 def hold(label):
     x, y = find(label)
     shell(f"input swipe {x} {y} {x} {y} 900")
+
+
+def expect(path, present=True):
+    for _ in range(10):
+        found = shell(f"ls -d '{path}' 2>/dev/null", check=False).strip() != ""
+        if found == present:
+            return
+        time.sleep(1)
+    raise AssertionError(f"{path} should {'exist' if present else 'be gone'}")
+
+
+def file_operations(base):
+    """Copy, rename, move, delete and create through the interface, checking the disk."""
+    tap("Свернуть Проекты")
+    tap("Свернуть Фото")
+    hold("заметки.txt")
+    tap("Копировать")
+    tap("Загрузки")
+    tap("Вставить (1)")
+    expect(f"{base}/Загрузки/заметки.txt")
+    expect(f"{base}/заметки.txt")
+    hold("заметки.txt")
+    tap("Ещё")
+    tap("Переименовать")
+    time.sleep(2)
+    shell("input text copy")
+    shot("13-rename")
+    tap("Переименовать", last=True)
+    expect(f"{base}/Загрузки/copy.txt")
+    expect(f"{base}/Загрузки/заметки.txt", present=False)
+    hold("copy.txt")
+    tap("Вырезать")
+    tap("Назад")
+    tap("Вставить (1)")
+    expect(f"{base}/copy.txt")
+    expect(f"{base}/Загрузки/copy.txt", present=False)
+    hold("copy.txt")
+    tap("Удалить")
+    shot("14-delete")
+    tap("Удалить", last=True)
+    expect(f"{base}/copy.txt", present=False)
+    tap("Создать")
+    tap("Папку")
+    time.sleep(2)
+    shell("input text new")
+    tap("Создать", last=True)
+    expect(f"{base}/new")
+    shot("15-created")
 
 
 def launch():
@@ -135,6 +184,7 @@ def main():
     shot("09-places")
     shell("input keyevent BACK")
     time.sleep(1)
+    file_operations(base)
     tap("Поиск")
     time.sleep(1)
     shell("input text Main")

@@ -1,3 +1,6 @@
+import com.android.build.api.artifact.SingleArtifact
+import javax.inject.Inject
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -37,7 +40,62 @@ android {
     }
 }
 
+// Glasmio's AAR carries every SF Symbol. Repackage only the ones that are actually drawn.
+val symbolCatalog = configurations.create("symbolCatalog") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+
+abstract class SlimSymbols @Inject constructor(
+    private val files: FileSystemOperations,
+    private val exec: ExecOperations,
+) : DefaultTask() {
+    @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val merged: DirectoryProperty
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NONE)
+    abstract val catalog: ConfigurableFileCollection
+    @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val packager: DirectoryProperty
+    @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sources: DirectoryProperty
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun slim() {
+        files.sync {
+            from(merged)
+            into(output)
+            exclude("glasmio/sfcompose/**")
+        }
+        val tools = packager.get().asFile
+        exec.exec {
+            commandLine(
+                "python3", "-B", tools.resolve("package_sfcompose.py").path,
+                "--catalog", catalog.singleFile.path,
+                "--font-catalog", tools.resolve("SfSymbolCatalog.kt").path,
+                "--source", sources.get().asFile.path,
+                "--source", tools.resolve("library").path,
+                "--output", output.get().asFile.path,
+            )
+        }
+    }
+}
+
+androidComponents.onVariants { variant ->
+    val name = variant.name.replaceFirstChar(Char::uppercase)
+    val slim = tasks.register<SlimSymbols>("slim${name}Symbols") {
+        catalog.from(symbolCatalog)
+        packager.set(rootProject.layout.projectDirectory.dir("tools/sfcompose"))
+        sources.set(layout.projectDirectory.dir("src/main"))
+    }
+    variant.artifacts.use(slim)
+        .wiredWithDirectories(SlimSymbols::merged, SlimSymbols::output)
+        .toTransform(SingleArtifact.ASSETS)
+}
+
 dependencies {
+    add(symbolCatalog.name, "io.github.nevodev:sfcompose-catalog:0.1.2:build-data@zip")
     implementation("io.github.neoruaa.glasmio:glasmio-ui:0.1.7")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.core:core-ktx:1.17.0")
