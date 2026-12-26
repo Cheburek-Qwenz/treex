@@ -25,22 +25,27 @@ def shot(name):
     (OUT / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p"))
 
 
+def nodes():
+    """The current screen; empty while uiautomator cannot get an idle moment."""
+    shell("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml", check=False)
+    try:
+        return list(ET.fromstring(adb("exec-out", "cat", "/sdcard/ui.xml", check=False)).iter("node"))
+    except ET.ParseError:
+        return []
+
+
 def find(label):
-    for _ in range(5):
-        shell("uiautomator dump /sdcard/ui.xml", check=False)
-        root = ET.fromstring(adb("exec-out", "cat", "/sdcard/ui.xml"))
-        for node in root.iter("node"):
+    for _ in range(8):
+        for node in nodes():
             if label in (node.get("text"), node.get("content-desc")):
                 x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
                 return (x1 + x2) // 2, (y1 + y2) // 2
-        time.sleep(1.5)
+        time.sleep(2)
     raise LookupError(label)
 
 
 def on_screen(label):
-    shell("uiautomator dump /sdcard/ui.xml", check=False)
-    root = ET.fromstring(adb("exec-out", "cat", "/sdcard/ui.xml"))
-    return any(label in (n.get("text"), n.get("content-desc")) for n in root.iter("node"))
+    return any(label in (n.get("text"), n.get("content-desc")) for n in nodes())
 
 
 def wait_out_the_software_gpu():
