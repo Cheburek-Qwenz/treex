@@ -1,6 +1,16 @@
 package com.qwenz.treex.ui
 
 import android.text.format.Formatter
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -11,16 +21,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
 import com.qwenz.treex.ExplorerModel
 import com.qwenz.treex.fs.FileOps
-import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonRole
-import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonSpec
+import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.ui.GlasmioAlertDialog
 import io.github.neoruaa.glasmio.ui.GlasmioAlertFieldGroup
 import io.github.neoruaa.glasmio.ui.GlasmioAlertTextField
@@ -47,8 +60,6 @@ fun Dialogs(model: ExplorerModel, dialog: Dialog?, dismiss: () -> Unit) {
     }
     val shown = last ?: return
     val visible = dialog != null
-    val cancel = GlasmioAlertButtonSpec("Отмена", dismiss, role = GlasmioAlertButtonRole.Cancel)
-
     key(session) {
         when (shown) {
             is Dialog.Create -> NameDialog(
@@ -64,11 +75,12 @@ fun Dialogs(model: ExplorerModel, dialog: Dialog?, dismiss: () -> Unit) {
                 onDismissRequest = dismiss,
                 title = if (shown.paths.size == 1) "Удалить «${File(shown.paths[0]).name}»?" else "Удалить объекты: ${shown.paths.size}?",
                 message = "Корзины нет, вернуть удалённое не получится.",
-                buttons = listOf(
-                    cancel,
-                    GlasmioAlertButtonSpec("Удалить", { dismiss(); model.delete(shown.paths) }, role = GlasmioAlertButtonRole.Destructive),
-                ),
-            )
+            ) {
+                Buttons {
+                    DialogButton("Отмена", onClick = dismiss)
+                    DialogButton("Удалить", destructive = true) { dismiss(); model.delete(shown.paths) }
+                }
+            }
 
             is Dialog.Info -> InfoDialog(visible, shown.paths, dismiss)
         }
@@ -95,13 +107,16 @@ private fun NameDialog(
         visible = visible,
         onDismissRequest = dismiss,
         title = title,
-        buttons = listOf(
-            GlasmioAlertButtonSpec("Отмена", dismiss, role = GlasmioAlertButtonRole.Cancel),
-            GlasmioAlertButtonSpec(confirm, { dismiss(); onConfirm(value.text.trim()) }, enabled = FileOps.validName(value.text.trim())),
-        ),
     ) {
         GlasmioAlertFieldGroup {
             GlasmioAlertTextField(value, { value = it }, placeholder = "Имя", modifier = Modifier.focusRequester(focus))
+        }
+        Buttons {
+            DialogButton("Отмена", onClick = dismiss)
+            DialogButton(confirm, primary = true, enabled = FileOps.validName(value.text.trim())) {
+                dismiss()
+                onConfirm(value.text.trim())
+            }
         }
     }
 }
@@ -127,6 +142,40 @@ private fun InfoDialog(visible: Boolean, paths: List<String>, dismiss: () -> Uni
         onDismissRequest = dismiss,
         title = single?.name ?: "Объектов: ${paths.size}",
         message = lines.joinToString("\n"),
-        buttons = listOf(GlasmioAlertButtonSpec("Готово", dismiss)),
-    )
+    ) {
+        Buttons { DialogButton("Готово", primary = true, onClick = dismiss) }
+    }
+}
+
+@Composable
+private fun Buttons(content: @Composable RowScope.() -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = 16.dp), Arrangement.spacedBy(8.dp), content = content)
+}
+
+@Composable
+private fun RowScope.DialogButton(
+    text: String,
+    primary: Boolean = false,
+    destructive: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val colors = GlasmioTheme.colors
+    val fill = if (primary) colors.accent else colors.content.copy(alpha = .08f)
+    val ink = when {
+        primary -> colors.groupedBackground
+        destructive -> colors.destructive
+        else -> colors.content
+    }
+    Box(
+        Modifier.weight(1f)
+            .alpha(if (enabled) 1f else .4f)
+            .clip(CircleShape)
+            .background(fill)
+            .clickable(enabled = enabled, onClick = onClick)
+            .heightIn(min = 48.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, style = GlasmioTheme.textStyles.headline, color = ink)
+    }
 }

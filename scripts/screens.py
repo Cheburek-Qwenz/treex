@@ -37,6 +37,20 @@ def find(label):
     raise LookupError(label)
 
 
+def on_screen(label):
+    shell("uiautomator dump /sdcard/ui.xml", check=False)
+    root = ET.fromstring(adb("exec-out", "cat", "/sdcard/ui.xml"))
+    return any(label in (n.get("text"), n.get("content-desc")) for n in root.iter("node"))
+
+
+def wait_out_the_software_gpu():
+    """Glass shaders run on the CPU here, so the system may offer to close the app."""
+    for _ in range(12):
+        time.sleep(10)
+        if on_screen("Wait"):
+            tap("Wait")
+
+
 def tap(label):
     x, y = find(label)
     shell(f"input tap {x} {y}")
@@ -71,14 +85,14 @@ def main():
                        ("песня.mp3", 4200), ("ролик.mp4", 8000), ("Treex.apk", 6000), ("отчёт.pdf", 300)]:
         shell(f"dd if=/dev/zero of='{base}/{name}' bs=1024 count={size}")
     shell(f"appops set {PACKAGE} MANAGE_EXTERNAL_STORAGE allow")
-    shell("settings put global hide_error_dialogs 1")
+    shell("settings put global hide_error_dialogs 0")
     time.sleep(90)  # let the freshly booted system settle before judging the app
     adb("root", check=False)
     adb("wait-for-device")
     shell("rm -f /data/anr/*", check=False)
     adb("logcat", "-c")
     launch()
-    time.sleep(10)
+    wait_out_the_software_gpu()
     shot("00-glass")
     set_glass(False)
     launch()
@@ -98,6 +112,7 @@ def main():
     tap("Готово")
     tap("Снять выделение")
     tap("Вид")
+    find("Скрытые файлы")
     shot("07-view-menu")
     shell("input keyevent BACK")
     time.sleep(1)
@@ -105,7 +120,10 @@ def main():
     tap("Папку")
     shot("08-new-folder")
     tap("Отмена")
+    time.sleep(2)
+    assert not on_screen("Папку"), "menu stayed open"
     tap("Места")
+    find("Загрузки")
     shot("09-places")
     shell("input keyevent BACK")
     time.sleep(1)
@@ -118,7 +136,7 @@ def main():
     shot("11-dark")
     set_glass(True)
     launch()
-    time.sleep(20)
+    wait_out_the_software_gpu()
     shot("12-glass-dark")
 
 

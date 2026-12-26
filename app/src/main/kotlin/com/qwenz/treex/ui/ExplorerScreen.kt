@@ -92,6 +92,12 @@ fun ExplorerScreen(model: ExplorerModel) {
                     .height(28.dp),
             )
             TopBar(model, Modifier.align(Alignment.TopCenter))
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, colors.groupedBackground)))
+                    .navigationBarsPadding()
+                    .height(32.dp),
+            )
             Column(
                 Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -291,6 +297,7 @@ private fun ViewMenu(model: ExplorerModel) {
     )
     GlasmioMenu(
         expanded = open,
+        morphFromAnchor = false,
         onExpandedChange = { open = it },
         itemCount = sorts.size + 2,
         anchor = { show ->
@@ -356,6 +363,7 @@ private fun PlacesMenu(model: ExplorerModel) {
     val context = LocalContext.current
     GlasmioMenu(
         expanded = open,
+        morphFromAnchor = false,
         onExpandedChange = { open = it },
         itemCount = model.places.size,
         anchor = { show -> Action("internaldrive", "Места", onClick = show) },
@@ -378,6 +386,7 @@ private fun CreateMenu(show: (Dialog) -> Unit) {
     var open by remember { mutableStateOf(false) }
     GlasmioMenu(
         expanded = open,
+        morphFromAnchor = false,
         onExpandedChange = { open = it },
         itemCount = 2,
         anchor = { expand -> Action("plus", "Создать", onClick = expand) },
@@ -393,6 +402,7 @@ private fun SelectionMenu(model: ExplorerModel, show: (Dialog) -> Unit) {
     val single by remember { derivedStateOf { model.selection.singleOrNull() } }
     GlasmioMenu(
         expanded = open,
+        morphFromAnchor = false,
         onExpandedChange = { open = it },
         itemCount = 2,
         anchor = { expand -> Action("ellipsis", "Ещё", onClick = expand) },
