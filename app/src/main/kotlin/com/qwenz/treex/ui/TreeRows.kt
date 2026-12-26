@@ -44,7 +44,7 @@ import java.util.Locale
 private val Indent = 20.dp
 private val Toggle = 36.dp
 private val Edge = 8.dp
-private val dates = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Locale("ru"))
+private val dates = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Locale.forLanguageTag("ru"))
 
 fun formatDate(millis: Long): String =
     if (millis <= 0) "" else dates.format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
