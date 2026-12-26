@@ -292,7 +292,7 @@ private fun ViewMenu(model: ExplorerModel) {
     GlasmioMenu(
         expanded = open,
         onExpandedChange = { open = it },
-        itemCount = sorts.size + 1,
+        itemCount = sorts.size + 2,
         anchor = { show ->
             GlasmioIconButton(onClick = show) {
                 SfIcon("ellipsis", "Вид", tint = GlasmioTheme.colors.content, size = 22.dp)
@@ -303,6 +303,7 @@ private fun ViewMenu(model: ExplorerModel) {
             GlasmioMenuItem(title, { model.chooseSort(sort); close() }, checked = model.sort == sort, backdrop = backdrop)
         }
         GlasmioMenuItem("Скрытые файлы", { model.toggleHidden(); close() }, checked = model.showHidden, backdrop = backdrop)
+        GlasmioMenuItem("Стекло", { model.toggleGlass(); close() }, checked = model.glass, backdrop = backdrop)
     }
 }
 

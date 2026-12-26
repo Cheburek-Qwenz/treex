@@ -47,6 +47,9 @@ class ExplorerModel(application: Application) : AndroidViewModel(application) {
     var showHidden by mutableStateOf(preferences.getBoolean("hidden", false))
         private set
 
+    var glass by mutableStateOf(preferences.getBoolean("glass", true))
+        private set
+
     val rows by derivedStateOf { flattenTree(current, children, expanded, showHidden) }
     val isLoading get() = current !in children
     val isDenied get() = current in denied
@@ -159,6 +162,11 @@ class ExplorerModel(application: Application) : AndroidViewModel(application) {
         showHidden = !showHidden
         preferences.edit().putBoolean("hidden", showHidden).apply()
         selection = emptySet()
+    }
+
+    fun toggleGlass() {
+        glass = !glass
+        preferences.edit().putBoolean("glass", glass).apply()
     }
 
     fun select(path: String) {

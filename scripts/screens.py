@@ -47,6 +47,20 @@ def hold(label):
     shell(f"input swipe {x} {y} {x} {y} 900")
 
 
+def launch():
+    shell(f"am start -W -n {PACKAGE}/.MainActivity")
+    time.sleep(8)
+
+
+def set_glass(enabled):
+    """Writes the preference directly: a software GPU is too slow to walk the screens with glass."""
+    shell(f"am force-stop {PACKAGE}")
+    owner = shell(f"stat -c %u /data/data/{PACKAGE}").strip()
+    folder = f"/data/data/{PACKAGE}/shared_prefs"
+    xml = f'<map><boolean name="glass" value="{str(enabled).lower()}" /></map>'
+    shell(f"mkdir -p {folder} && echo '{xml}' > {folder}/treex.xml && chown -R {owner}:{owner} {folder} && restorecon -R {folder}")
+
+
 def main():
     adb("install", "-r", "Treex.apk")
     base = "/sdcard/Demo"
@@ -63,8 +77,11 @@ def main():
     adb("wait-for-device")
     shell("rm -f /data/anr/*", check=False)
     adb("logcat", "-c")
-    shell(f"am start -W -n {PACKAGE}/.MainActivity")
-    time.sleep(6)
+    launch()
+    time.sleep(10)
+    shot("00-glass")
+    set_glass(False)
+    launch()
     shot("01-root")
     tap("Demo")
     shot("02-folder")
@@ -99,6 +116,10 @@ def main():
     shell("cmd uimode night yes")
     time.sleep(4)
     shot("11-dark")
+    set_glass(True)
+    launch()
+    time.sleep(20)
+    shot("12-glass-dark")
 
 
 try:

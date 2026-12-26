@@ -3,13 +3,14 @@ package com.qwenz.treex.ui
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import io.github.neoruaa.glasmio.core.GlassAppearance
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.core.defaultGlassColors
 import io.github.neoruaa.glasmio.core.glasmioColorScheme
 
 /** Birch paper and pine in the light theme, deep spruce in the dark one. */
 @Composable
-fun TreexTheme(content: @Composable () -> Unit) {
+fun TreexTheme(glass: Boolean, content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
     val accent = if (dark) Color(0xFF63C79B) else Color(0xFF1C7554)
     val ground = if (dark) Color(0xFF0F1614) else Color(0xFFF4F6F3)
@@ -31,6 +32,8 @@ fun TreexTheme(content: @Composable () -> Unit) {
             onSurface = ink,
         ),
         colors = colors,
+        // Without glass the panels are opaque and skip sampling and shaders.
+        appearance = GlassAppearance(liquidGlassEnabled = glass, reduceTransparency = !glass),
         content = content,
     )
 }

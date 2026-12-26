@@ -25,7 +25,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            TreexTheme {
+            TreexTheme(model.glass) {
                 if (allowed) ExplorerScreen(model) else PermissionScreen(::requestAccess)
             }
         }
