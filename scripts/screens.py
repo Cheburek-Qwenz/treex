@@ -191,6 +191,7 @@ def main():
     adb("wait-for-device")
     shell("rm -f /data/anr/*", check=False)
     adb("logcat", "-c")
+    root_server()
     launch()
     wait_out_the_software_gpu()
     shot("00-glass")
@@ -243,7 +244,7 @@ def main():
     shot("16-settings")
     shell("input swipe 540 1900 540 500 300")
     shot("17-settings-more")
-    shell("input tap 130 2330")  # the tab bar folds while scrolling; this is the folded button
+    shell("input tap 128 2260")  # the tab bar folds while scrolling; this is the folded button
     time.sleep(3)
     shot("17b-unfolded")
     tap("Обзор")
@@ -269,7 +270,6 @@ def main():
     launch()
     wait_out_the_software_gpu()
     shot("21-glass-dark")
-    root_server()
 
 
 try:
