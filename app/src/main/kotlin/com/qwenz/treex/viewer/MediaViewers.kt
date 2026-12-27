@@ -84,7 +84,7 @@ fun VideoViewer(activity: ViewerActivity, item: Item) {
     LaunchedEffect(player) {
         while (true) {
             val video = player
-            if (video != null && activity.visible && duration > 0) {
+            if (video != null && activity.foreground && duration > 0) {
                 playing = video.isPlaying
                 if (playing) position = video.currentPosition
             }
@@ -92,8 +92,8 @@ fun VideoViewer(activity: ViewerActivity, item: Item) {
         }
     }
     // The picture surface is lost in the background: come back paused where we left.
-    LaunchedEffect(activity.visible) {
-        if (!activity.visible) {
+    LaunchedEffect(activity.foreground) {
+        if (!activity.foreground) {
             player?.pause()
             playing = false
         } else if (position > 0) {

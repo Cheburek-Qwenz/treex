@@ -58,7 +58,7 @@ fun viewerIntent(context: Context, file: File, rootPath: String?, readOnly: Bool
 
 /** Opened only by Treex itself. */
 open class ViewerActivity : ComponentActivity() {
-    var visible by mutableStateOf(true)
+    var foreground by mutableStateOf(true)
         private set
 
     protected open val external = false
@@ -124,12 +124,12 @@ open class ViewerActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        visible = true
+        foreground = true
     }
 
     override fun onStop() {
         super.onStop()
-        visible = false
+        foreground = false
     }
 }
 
