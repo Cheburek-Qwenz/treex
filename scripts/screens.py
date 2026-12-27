@@ -243,8 +243,9 @@ def main():
     shot("16-settings")
     shell("input swipe 540 1900 540 500 300")
     shot("17-settings-more")
-    shell("input swipe 540 700 540 2000 300")  # the tab bar folds while scrolling down; unfold it
-    time.sleep(2)
+    shell("input tap 130 2330")  # the tab bar folds while scrolling; this is the folded button
+    time.sleep(3)
+    shot("17b-unfolded")
     tap("Обзор")
     time.sleep(2)
     if not on_screen("Консоль"):
