@@ -1,40 +1,54 @@
 package com.qwenz.treex
 
 import android.content.Intent
+import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.qwenz.treex.ui.ExplorerScreen
 import com.qwenz.treex.ui.PermissionScreen
+import com.qwenz.treex.ui.TreexApp
 import com.qwenz.treex.ui.TreexTheme
 import com.qwenz.treex.ui.places
 
 class MainActivity : ComponentActivity() {
-    private val model: ExplorerModel by viewModels()
+    private val model: AppModel by viewModels()
     private var allowed by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
         setContent {
-            TreexTheme(model.glass) {
-                if (allowed) ExplorerScreen(model) else PermissionScreen(::requestAccess)
+            val dark = when (model.appearance) {
+                Appearance.System -> isSystemInDarkTheme()
+                Appearance.Light -> false
+                Appearance.Dark -> true
+            }
+            DisposableEffect(dark) {
+                val style = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+                onDispose {}
+            }
+            TreexTheme(dark, model.accent, model.glass) {
+                if (allowed) TreexApp(model) else PermissionScreen(::requestAccess)
             }
         }
     }
 
     override fun onResume() {
         super.onResume()
-        allowed = Environment.isExternalStorageManager()
-        if (allowed) model.start(places(this))
+        val granted = Environment.isExternalStorageManager()
+        if (granted) model.start(places(this))
+        allowed = granted
     }
 
     private fun requestAccess() {

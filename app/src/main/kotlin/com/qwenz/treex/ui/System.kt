@@ -12,7 +12,6 @@ import android.text.format.Formatter
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import com.qwenz.treex.Place
-import com.qwenz.treex.fs.Entry
 import java.io.File
 
 fun places(context: Context): List<Place> {
@@ -47,10 +46,10 @@ private fun mimeOf(file: File): String = when (val extension = file.extension.lo
 private fun uriOf(context: Context, file: File): Uri =
     FileProvider.getUriForFile(context, "${context.packageName}.files", file)
 
-fun openFile(context: Context, entry: Entry, onError: (String) -> Unit) {
+fun openFile(context: Context, file: File, onError: (String) -> Unit) {
     try {
         val intent = Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uriOf(context, entry.file), mimeOf(entry.file))
+            .setDataAndType(uriOf(context, file), mimeOf(file))
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         context.startActivity(intent)
     } catch (_: ActivityNotFoundException) {

@@ -2,9 +2,11 @@
 """Install the release APK on an emulator, walk the main screens and save screenshots."""
 import pathlib
 import re
+import struct
 import subprocess
 import sys
 import time
+import zipfile
 import xml.etree.ElementTree as ET
 
 OUT = pathlib.Path("screens")
@@ -76,6 +78,49 @@ def expect(path, present=True):
     raise AssertionError(f"{path} should {'exist' if present else 'be gone'}")
 
 
+def tap_starting(prefix):
+    for _ in range(8):
+        for node in nodes():
+            if (node.get("text") or "").startswith(prefix):
+                x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
+                shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+                return
+        time.sleep(2)
+    raise LookupError(prefix)
+
+
+def type_text(text):
+    time.sleep(2)
+    shell(f"input text '{text}'")
+
+
+def root_server():
+    """Starts the real server class from the installed APK under root and lists /data/data."""
+    apk = shell(f"pm path {PACKAGE}").strip().split(":", 1)[1]
+    server = subprocess.Popen(
+        ["adb", "shell", "-T", f"CLASSPATH={apk} exec app_process /system/bin {PACKAGE}.root.RootMain"],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+    )
+    greeting = server.stdout.readline().decode().split()
+    assert greeting == ["TREEX_READY", "0"], greeting
+    path = b"/data/data"
+    payload = struct.pack(">i", len(path)) + path
+    server.stdin.write(struct.pack(">iBi", 1, 1, len(payload)) + payload)
+    server.stdin.flush()
+    listing = b""
+    while True:
+        _, kind, length = struct.unpack(">iBi", server.stdout.read(9))
+        body = server.stdout.read(length)
+        if kind == 100:
+            break
+        assert kind == 102, (kind, body)
+        listing += body
+    assert PACKAGE.encode() in listing
+    server.stdin.close()
+    server.wait(timeout=20)
+    print("Root server: listed /data/data and exited when the pipe closed")
+
+
 def file_operations(base):
     """Copy, rename, move, delete and create through the interface, checking the disk."""
     tap("Свернуть Проекты")
@@ -87,11 +132,9 @@ def file_operations(base):
     expect(f"{base}/Загрузки/заметки.txt")
     expect(f"{base}/заметки.txt")
     hold("заметки.txt")
-    tap("Ещё")
-    tap("Переименовать")
-    time.sleep(2)
-    shell("input text copy")
-    shot("13-rename")
+    tap("Имя")
+    type_text("copy")
+    shot("11-rename")
     tap("Переименовать", last=True)
     expect(f"{base}/Загрузки/copy.txt")
     expect(f"{base}/Загрузки/заметки.txt", present=False)
@@ -103,16 +146,15 @@ def file_operations(base):
     expect(f"{base}/Загрузки/copy.txt", present=False)
     hold("copy.txt")
     tap("Удалить")
-    shot("14-delete")
+    shot("12-delete")
     tap("Удалить", last=True)
     expect(f"{base}/copy.txt", present=False)
     tap("Создать")
-    tap("Папку")
-    time.sleep(2)
-    shell("input text new")
+    tap("Новая папка")
+    type_text("new")
     tap("Создать", last=True)
     expect(f"{base}/new")
-    shot("15-created")
+    shot("13-created")
 
 
 def launch():
@@ -135,9 +177,13 @@ def main():
     for folder in ["Фото/2025", "Фото/2026", "Проекты/treex/src", "Загрузки"]:
         shell(f"mkdir -p '{base}/{folder}'")
     for name, size in [("Фото/2026/зима.jpg", 120), ("Фото/обложка.png", 40), ("Проекты/treex/README.md", 4),
-                       ("Проекты/treex/src/Main.kt", 9), ("заметки.txt", 2), ("архив.zip", 900),
+                       ("Проекты/treex/src/Main.kt", 9), ("заметки.txt", 2),
                        ("песня.mp3", 4200), ("ролик.mp4", 8000), ("Treex.apk", 6000), ("отчёт.pdf", 300)]:
         shell(f"dd if=/dev/zero of='{base}/{name}' bs=1024 count={size}")
+    with zipfile.ZipFile("demo.zip", "w") as archive:
+        archive.writestr("документы/письмо.txt", "привет")
+        archive.writestr("readme.txt", "zip")
+    adb("push", "demo.zip", f"{base}/архив.zip")
     shell(f"appops set {PACKAGE} MANAGE_EXTERNAL_STORAGE allow")
     shell("settings put global hide_error_dialogs 0")
     time.sleep(90)  # let the freshly booted system settle before judging the app
@@ -153,7 +199,8 @@ def main():
     shell("input keyevent HOME")
     time.sleep(20)
     launch()
-    shot("01-root")
+    shot("01-home")
+    tap_starting("Свободно")
     tap("Demo")
     shot("02-folder")
     tap("Развернуть Проекты")
@@ -162,41 +209,63 @@ def main():
     shot("03-tree")
     hold("заметки.txt")
     shot("04-selection")
-    tap("Ещё")
-    shot("05-selection-menu")
     tap("Свойства")
-    shot("06-info")
+    shot("05-info")
+    tap("Готово", last=True)
+    time.sleep(2)
     tap("Готово")
-    tap("Снять выделение")
-    tap("Вид")
+    tap("Ещё")
     find("Скрытые файлы")
-    shot("07-view-menu")
+    shot("06-more-menu")
     shell("input keyevent BACK")
-    time.sleep(1)
+    time.sleep(2)
     tap("Создать")
-    tap("Папку")
+    shot("07-create-menu")
+    tap("Новая папка")
     shot("08-new-folder")
     tap("Отмена")
     time.sleep(2)
-    assert not on_screen("Папку"), "menu stayed open"
-    tap("Места")
-    find("Загрузки")
-    shot("09-places")
-    shell("input keyevent BACK")
-    time.sleep(1)
     file_operations(base)
+    tap("архив.zip")
+    find("readme.txt")
+    shot("14-zip")
+    tap("Назад")
+    time.sleep(2)
     tap("Поиск")
-    time.sleep(1)
-    shell("input text Main")
-    shot("10-search")
+    type_text("Main")
+    find("Main.kt")
+    shot("15-search")
+    for _ in range(2):
+        shell("input keyevent BACK")
+        time.sleep(2)
+    tap("Настройки")
+    shot("16-settings")
+    shell("input swipe 540 1900 540 500 300")
+    shot("17-settings-more")
+    tap("Обзор")
+    time.sleep(2)
+    if not on_screen("Консоль"):
+        tap("Обзор")
+    tap("Консоль")
+    tap("Команда")
+    type_text("ls%s/sdcard/Demo")
+    shell("input keyevent ENTER")
+    shot("18-console")
+    for _ in range(2):
+        shell("input keyevent BACK")
+        time.sleep(2)
+    tap("Корень системы")
+    time.sleep(6)
+    shot("19-no-root")
     shell("cmd uimode night yes")
     time.sleep(4)
-    shot("11-dark")
+    shot("20-dark")
     set_glass(True)
     shell("settings put global hide_error_dialogs 0")
     launch()
     wait_out_the_software_gpu()
-    shot("12-glass-dark")
+    shot("21-glass-dark")
+    root_server()
 
 
 try:

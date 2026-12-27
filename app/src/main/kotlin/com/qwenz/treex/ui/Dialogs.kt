@@ -31,15 +31,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
-import com.qwenz.treex.ExplorerModel
+import com.qwenz.treex.AppModel
 import com.qwenz.treex.fs.FileOps
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.ui.GlasmioAlertDialog
 import io.github.neoruaa.glasmio.ui.GlasmioAlertFieldGroup
 import io.github.neoruaa.glasmio.ui.GlasmioAlertTextField
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
 import java.io.File
 
 sealed interface Dialog {
@@ -51,7 +48,7 @@ sealed interface Dialog {
 
 /** Keeps the last dialog composed after it closes, so Glasmio can animate it away. */
 @Composable
-fun Dialogs(model: ExplorerModel, dialog: Dialog?, dismiss: () -> Unit) {
+fun Dialogs(model: AppModel, dialog: Dialog?, dismiss: () -> Unit) {
     var last by remember { mutableStateOf<Dialog?>(null) }
     var session by remember { mutableIntStateOf(0) }
     if (dialog != null && dialog != last) {
@@ -82,7 +79,7 @@ fun Dialogs(model: ExplorerModel, dialog: Dialog?, dismiss: () -> Unit) {
                 }
             }
 
-            is Dialog.Info -> InfoDialog(visible, shown.paths, dismiss)
+            is Dialog.Info -> InfoDialog(model, visible, shown.paths, dismiss)
         }
     }
 }
@@ -122,18 +119,14 @@ private fun NameDialog(
 }
 
 @Composable
-private fun InfoDialog(visible: Boolean, paths: List<String>, dismiss: () -> Unit) {
+private fun InfoDialog(model: AppModel, visible: Boolean, paths: List<String>, dismiss: () -> Unit) {
     val context = LocalContext.current
-    val size by produceState<Long?>(null, paths) {
-        value = withContext(Dispatchers.IO) {
-            runCatching { paths.sumOf { path -> FileOps.totalBytes(File(path)) { ensureActive() } } }.getOrNull()
-        }
-    }
+    val size by produceState<Long?>(null, paths) { value = model.sizeOf(paths) }
     val single = paths.singleOrNull()?.let(::File)
     val lines = buildList {
         add("Размер: " + (size?.let { Formatter.formatFileSize(context, it) } ?: "считаю…"))
         if (single != null) {
-            add("Изменён: " + formatDate(single.lastModified()))
+            formatDate(single.lastModified()).takeIf { it.isNotEmpty() }?.let { add("Изменён: $it") }
             add(single.path)
         }
     }

@@ -19,6 +19,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.lerp
+import io.github.neoruaa.glasmio.core.GlasmioTheme
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import com.qwenz.treex.fs.Entry
@@ -63,7 +65,7 @@ fun EntryIcon(entry: Entry, modifier: Modifier = Modifier) {
 }
 
 private fun tint(kind: Kind) = when (kind) {
-    Kind.Folder -> Color(0xFF3F9E74)
+    Kind.Folder -> Color(0xFF3E8EC4)
     Kind.Image -> Color(0xFF3E8EC4)
     Kind.Video -> Color(0xFF8467C7)
     Kind.Audio -> Color(0xFFC45B86)
@@ -77,11 +79,12 @@ private fun tint(kind: Kind) = when (kind) {
 /** Vector icons built once per size, with no image decoding and no font lookup. */
 @Composable
 fun KindIcon(kind: Kind, modifier: Modifier = Modifier) {
+    val accent = GlasmioTheme.colors.accent
     Box(
         modifier.drawWithCache {
             val w = size.width
             val h = size.height
-            val color = tint(kind)
+            val color = if (kind == Kind.Folder) lerp(accent, Color.Black, .12f) else tint(kind)
             if (kind == Kind.Folder) {
                 val back = Path().apply {
                     moveTo(w * .06f, h * .24f)
@@ -94,7 +97,7 @@ fun KindIcon(kind: Kind, modifier: Modifier = Modifier) {
                     lineTo(w * .06f, h * .50f)
                     close()
                 }
-                val front = Color(0xFF5DBB8E)
+                val front = lerp(accent, Color.White, .22f)
                 onDrawBehind {
                     drawPath(back, color)
                     drawRoundRect(

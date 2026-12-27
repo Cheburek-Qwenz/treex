@@ -132,6 +132,8 @@ object FileOps {
                 }
             }
         }
+        // Keeps the executable bits; shared storage has no permissions and ignores this.
+        runCatching { Files.setPosixFilePermissions(target.toPath(), Files.getPosixFilePermissions(source.toPath())) }
         target.setLastModified(source.lastModified())
     }
 

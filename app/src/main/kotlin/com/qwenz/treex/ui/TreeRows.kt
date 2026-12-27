@@ -43,11 +43,24 @@ import java.util.Locale
 
 private val Indent = 20.dp
 private val Toggle = 36.dp
-private val Edge = 8.dp
+private val Edge = 6.dp
 private val dates = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Locale.forLanguageTag("ru"))
 
 fun formatDate(millis: Long): String =
     if (millis <= 0) "" else dates.format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
+
+/** One slice of an inset grouped list, so a lazy list still looks like a single card. */
+fun Modifier.card(first: Boolean, last: Boolean, color: Color): Modifier {
+    val top = if (first) 24.dp else 0.dp
+    val bottom = if (last) 24.dp else 0.dp
+    return clip(RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom))
+        .background(color)
+}
+
+private fun Modifier.separator(shown: Boolean, color: Color) = if (!shown) this else drawBehind {
+    val start = 58.dp.toPx()
+    drawLine(color, Offset(start, size.height - .5f), Offset(size.width - 16.dp.toPx(), size.height - .5f), 1f)
+}
 
 /** Branch lines: a trunk per open ancestor level and an elbow into this row. */
 private fun Modifier.branches(row: TreeRow, color: Color) = if (row.depth == 0) this else drawBehind {
@@ -73,17 +86,18 @@ fun FileRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onToggle: () -> Unit,
+    first: Boolean,
+    last: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val colors = GlasmioTheme.colors
     Row(
         modifier
             .fillMaxWidth()
-            .branches(row, colors.accent.copy(alpha = .38f))
-            .padding(horizontal = Edge)
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (selected) colors.accent.copy(alpha = .14f) else Color.Transparent)
+            .card(first, last, if (selected) colors.accent.copy(alpha = .14f) else colors.elevatedBackground)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .branches(row, colors.accent.copy(alpha = .38f))
+            .separator(!last, colors.separator)
             .padding(start = Indent * row.depth)
             .heightIn(min = 54.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -107,6 +121,9 @@ fun FileRow(
             Spacer(Modifier.width(Toggle))
         }
         EntryBody(row.entry, selected, row.entry.name, if (row.entry.isDirectory) null else formatDate(row.entry.modified))
+        if (row.entry.isDirectory) {
+            SfIcon("chevron.forward", null, Modifier.padding(end = 14.dp), tint = colors.tertiaryContent, size = 13.dp)
+        }
     }
 }
 
@@ -156,27 +173,3 @@ fun androidx.compose.foundation.layout.RowScope.EntryBody(
     }
 }
 
-/** One step of the path from the storage root down to the open folder. */
-@Composable
-fun TrunkRow(title: String, level: Int, onClick: () -> Unit) {
-    val colors = GlasmioTheme.colors
-    val step: Dp = 18.dp
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .drawBehind {
-                if (level == 0) return@drawBehind
-                val x = (26.dp + step * (level - 1)).toPx()
-                val middle = size.height / 2
-                val line = colors.accent.copy(alpha = .55f)
-                drawLine(line, Offset(x, 0f), Offset(x, middle), 1.5.dp.toPx())
-                drawLine(line, Offset(x, middle), Offset(x + 10.dp.toPx(), middle), 1.5.dp.toPx())
-            }
-            .clickable(onClick = onClick)
-            .padding(start = 20.dp + step * level, end = 20.dp)
-            .height(38.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(title, style = GlasmioTheme.textStyles.subheadline, color = colors.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
