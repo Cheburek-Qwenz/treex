@@ -356,6 +356,7 @@ def main():
     adb("push", "demo.zip", f"{base}/архив.zip")
     make_tool_files()
     shell(f"appops set {PACKAGE} MANAGE_EXTERNAL_STORAGE allow")
+    shell(f"pm grant {PACKAGE} android.permission.POST_NOTIFICATIONS")
     shell("settings put global hide_error_dialogs 0")
     time.sleep(90)  # let the freshly booted system settle before judging the app
     adb("root", check=False)

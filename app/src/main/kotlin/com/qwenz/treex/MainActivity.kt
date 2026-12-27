@@ -24,6 +24,7 @@ import com.qwenz.treex.ui.PermissionScreen
 import com.qwenz.treex.ui.TreexApp
 import com.qwenz.treex.ui.TreexTheme
 import com.qwenz.treex.ui.places
+import kotlinx.coroutines.delay
 
 open class MainActivity : ComponentActivity() {
     protected val model: AppModel by viewModels()
@@ -46,6 +47,8 @@ open class MainActivity : ComponentActivity() {
                 // Without the permission the progress notification is hidden, the work still runs.
                 val working = Hub.task != null
                 LaunchedEffect(working) {
+                    // Ask only when the operation lasts long enough to get a notification.
+                    delay(900)
                     if (working && Build.VERSION.SDK_INT >= 33) {
                         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
                     }
