@@ -160,14 +160,14 @@ def pdf(pages):
 
 
 def make_tool_files():
-    shell("mkdir -p /sdcard/Tools/to")
+    shell("mkdir -p /sdcard/00Tools/to")
     for name, data in [("photo.png", png(720, 960)), ("second.png", png(900, 500)), ("track.wav", wav(30)),
                        ("doc.pdf", pdf(3)), ("note.txt", b"first line\nsecond line\n")]:
         pathlib.Path(name).write_bytes(data)
-        adb("push", name, f"/sdcard/Tools/{name}")
-    shell("screenrecord --time-limit 4 --size 720x1280 /sdcard/Tools/movie.mp4", check=False)
-    shell(f"cp /data/app/*/{PACKAGE}-*/base.apk /sdcard/Tools/app.apk 2>/dev/null || "
-          f"cp $(pm path {PACKAGE} | cut -d: -f2) /sdcard/Tools/app.apk", check=False)
+        adb("push", name, f"/sdcard/00Tools/{name}")
+    shell("screenrecord --time-limit 4 --size 720x1280 /sdcard/00Tools/movie.mp4", check=False)
+    shell(f"cp /data/app/*/{PACKAGE}-*/base.apk /sdcard/00Tools/app.apk 2>/dev/null || "
+          f"cp $(pm path {PACKAGE} | cut -d: -f2) /sdcard/00Tools/app.apk", check=False)
 
 
 problems = []
@@ -192,10 +192,10 @@ def back(times=1):
 
 def open_tools():
     for _ in range(5):
-        if on_screen("Tools"):
+        if on_screen("00Tools"):
             break
         back()
-    tap("Tools")
+    tap("00Tools")
     find("note.txt")
 
 
@@ -215,7 +215,7 @@ def edit_text():
     shot("26-editor")
     tap("Сохранить")
     time.sleep(2)
-    content = shell("cat /sdcard/Tools/note.txt")
+    content = shell("cat /sdcard/00Tools/note.txt")
     assert "edited" in content and "first line" in content, content
     back(2)
     find("note.txt")
@@ -225,7 +225,7 @@ def documents_provider():
     roots = shell("content query --uri content://com.qwenz.treex.documents/root")
     assert "title=Treex" in roots, roots
     children = shell("content query --uri "
-                     "content://com.qwenz.treex.documents/document/%2Fstorage%2Femulated%2F0%2FTools/children")
+                     "content://com.qwenz.treex.documents/document/%2Fstorage%2Femulated%2F0%2F00Tools/children")
     assert "photo.png" in children and "note.txt" in children, children
     outside = shell("content query --uri content://com.qwenz.treex.documents/document/%2Fdata%2Fdata 2>&1", check=False)
     assert "Row:" not in outside, outside
@@ -246,7 +246,7 @@ def picker():
     time.sleep(6)
     find("Выберите файл")
     tap_starting("Свободно")
-    tap("Tools")
+    tap("00Tools")
     shot("29-picker")
     tap("photo.png")
     time.sleep(3)
@@ -273,13 +273,13 @@ def background_copy():
     services = shell(f"dumpsys activity services {PACKAGE}")
     print("Service during the copy:", "OpsService" in services)
     for _ in range(60):
-        found = shell("stat -c %s /sdcard/Tools/to/big.bin 2>/dev/null", check=False).strip()
+        found = shell("stat -c %s /sdcard/00Tools/to/big.bin 2>/dev/null", check=False).strip()
         if found == str(size):
             break
         time.sleep(2)
     else:
         raise AssertionError("the copy did not finish in the background")
-    shell("rm /sdcard/Tools/big.bin /sdcard/Tools/to/big.bin")
+    shell("rm /sdcard/00Tools/big.bin /sdcard/00Tools/to/big.bin")
 
 
 def tools():
@@ -457,7 +457,7 @@ def main():
     step("bounce", bounce)
     step("picker", picker)
     step("system-window", system_window)
-    shell("dd if=/dev/zero of=/sdcard/Tools/big.bin bs=1048576 count=700")
+    shell("dd if=/dev/zero of=/sdcard/00Tools/big.bin bs=1048576 count=700")
     step("background-copy", lambda: (open_tools_fresh(), background_copy()))
 
 
@@ -465,7 +465,7 @@ def open_tools_fresh():
     shell(f"am force-stop {PACKAGE}")
     launch()
     tap_starting("Свободно")
-    tap("Tools")
+    tap("00Tools")
 
 try:
     main()
