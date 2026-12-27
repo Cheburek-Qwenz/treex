@@ -23,6 +23,7 @@ internal object Wire {
     const val READ = 8
     const val EXEC = 9
     const val CANCEL = 10
+    const val WRITE = 11
 
     const val DONE = 100
     const val ERROR = 101

@@ -47,6 +47,19 @@ class RootService(
         if (normal in protectedPaths || real in protectedPaths) throw IOException("Защищённый путь: $path")
     }
 
+    /** Writes into the same file, so owner, mode and SELinux label stay; a failure puts the old bytes back. */
+    private fun overwrite(file: File, content: ByteArray) {
+        if (!file.isFile) throw IOException("Это не обычный файл")
+        if (file.length() > 8L shl 20) throw IOException("Файл слишком большой для редактора")
+        val old = file.readBytes()
+        try {
+            file.writeBytes(content)
+        } catch (error: IOException) {
+            runCatching { file.writeBytes(old) }
+            throw error
+        }
+    }
+
     /** Serves requests until the pipe from the app closes. */
     fun serve(input: InputStream, output: OutputStream) {
         val incoming = DataInputStream(input.buffered(1 shl 16))
@@ -133,6 +146,11 @@ class RootService(
                             Wire.send(output, id, Wire.DATA, buffer.copyOf(read))
                         }
                     }
+                }
+                Wire.WRITE -> {
+                    val file = File(input.text())
+                    val content = ByteArray(input.readInt()).also(input::readFully)
+                    overwrite(file, content)
                 }
                 Wire.EXEC -> {
                     val (code, cwd) = Shell.run(shell, input.text(), input.text(), active) { chunk ->

@@ -62,7 +62,7 @@ fun HomePage(model: AppModel, frame: Frame) {
                 }
             }
         }
-        item("root") {
+        if (model.picker == null) item("root") {
             val status = when (state) {
                 RootState.Off -> "Treex попросит root при первом открытии. Разрешите его в Magisk или KernelSU."
                 RootState.Connecting -> "Жду разрешения от менеджера root…"

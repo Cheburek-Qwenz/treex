@@ -1,8 +1,10 @@
 package com.qwenz.treex
 
+import android.Manifest
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
@@ -13,16 +15,18 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.qwenz.treex.ops.Hub
 import com.qwenz.treex.ui.PermissionScreen
 import com.qwenz.treex.ui.TreexApp
 import com.qwenz.treex.ui.TreexTheme
 import com.qwenz.treex.ui.places
 
-class MainActivity : ComponentActivity() {
-    private val model: AppModel by viewModels()
+open class MainActivity : ComponentActivity() {
+    protected val model: AppModel by viewModels()
     private var allowed by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -39,6 +43,13 @@ class MainActivity : ComponentActivity() {
                 onDispose {}
             }
             TreexTheme(dark, model.accent, model.glass) {
+                // Without the permission the progress notification is hidden, the work still runs.
+                val working = Hub.task != null
+                LaunchedEffect(working) {
+                    if (working && Build.VERSION.SDK_INT >= 33) {
+                        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+                    }
+                }
                 if (allowed) TreexApp(model) else PermissionScreen(::requestAccess)
             }
         }

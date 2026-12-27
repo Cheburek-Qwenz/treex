@@ -1,8 +1,6 @@
 package com.qwenz.treex.ui
 
-import android.media.ThumbnailUtils
 import android.util.LruCache
-import android.util.Size
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -22,7 +20,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.lerp
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.qwenz.treex.docs.thumbnail
 import com.qwenz.treex.fs.Entry
 import com.qwenz.treex.fs.Kind
 import kotlinx.coroutines.Dispatchers
@@ -32,25 +32,28 @@ private val cache = object : LruCache<String, ImageBitmap>(16 * 1024 * 1024) {
     override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
 }
 
+/** Files that turned out to have no picture, so scrolling past them costs nothing again. */
+private val missing: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 private val decoding = Dispatchers.IO.limitedParallelism(3)
 
 @Composable
 fun EntryIcon(entry: Entry, modifier: Modifier = Modifier) {
-    val visual = entry.kind == Kind.Image || entry.kind == Kind.Video
+    val visual = entry.kind == Kind.Image || entry.kind == Kind.Video ||
+        entry.kind == Kind.Audio || entry.kind == Kind.App
+    val context = LocalContext.current
     if (!visual) {
         KindIcon(entry.kind, modifier.size(34.dp))
         return
     }
     val key = "${entry.path}:${entry.modified}"
     val bitmap by produceState(cache.get(key), key) {
-        if (value == null) {
+        value = cache.get(key)
+        if (value == null && key !in missing) {
             value = withContext(decoding) {
-                runCatching {
-                    val size = Size(128, 128)
-                    if (entry.kind == Kind.Image) ThumbnailUtils.createImageThumbnail(entry.file, size, null)
-                    else ThumbnailUtils.createVideoThumbnail(entry.file, size, null)
-                }.getOrNull()?.asImageBitmap()?.also { cache.put(key, it) }
+                thumbnail(context, entry.file, entry.kind, 128)?.asImageBitmap()?.also { cache.put(key, it) }
+                    ?: run { missing.add(key); null }
             }
         }
     }

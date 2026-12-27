@@ -15,7 +15,7 @@ import com.qwenz.treex.fs.LocalSource
 import com.qwenz.treex.fs.Sort
 import com.qwenz.treex.fs.Zip
 import com.qwenz.treex.fs.comparatorFor
-import com.qwenz.treex.root.RootLauncher
+import com.qwenz.treex.ops.Hub
 import com.qwenz.treex.root.Shell
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +29,9 @@ import java.io.File
 import java.io.IOException
 
 data class Place(val path: String, val title: String, val icon: String, val isVolume: Boolean)
+
+/** Another app asked for a file. */
+data class PickRequest(val multiple: Boolean, val accepts: (String) -> Boolean, val onPick: (List<String>) -> Unit, val onCancel: () -> Unit)
 
 data class Clip(val paths: List<String>, val move: Boolean)
 
@@ -62,7 +65,6 @@ enum class Accent(val title: String, val light: Long, val dark: Long) {
 class AppModel(application: Application) : AndroidViewModel(application) {
     private val preferences = application.getSharedPreferences("treex", 0)
     private val local: FileSource = LocalSource()
-    private var session: RootLauncher.Session? = null
 
     // Settings
 
@@ -164,7 +166,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     fun start(found: List<Place>) {
         places = found
         refresh()
-        if (preferences.getBoolean("root", false) && rootState == RootState.Off) connectRoot()
+        if (Hub.rootWanted && rootState == RootState.Off) connectRoot()
     }
 
     private val mainStorage get() = places.firstOrNull { it.isVolume }?.path ?: "/storage/emulated/0"
@@ -184,48 +186,13 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     // Root
 
-    var rootState by mutableStateOf<RootState>(RootState.Off)
-        private set
+    val rootState get() = Hub.rootState
 
-    private val root get() = session?.client?.takeUnless { it.closed }
+    private val root get() = Hub.root
 
-    fun connectRoot(onReady: () -> Unit = {}) {
-        if (rootState is RootState.On) return onReady()
-        if (rootState == RootState.Connecting) return
-        rootState = RootState.Connecting
-        viewModelScope.launch {
-            try {
-                val started = withContext(Dispatchers.IO) {
-                    RootLauncher.start(getApplication()) {
-                        viewModelScope.launch {
-                            if (session?.client?.closed == true) {
-                                session = null
-                                rootState = RootState.Failed("Root-сервер отключился")
-                            }
-                        }
-                    }
-                }
-                session = started
-                rootState = RootState.On(started.uid)
-                preferences.edit().putBoolean("root", true).apply()
-                refresh()
-                onReady()
-            } catch (error: Exception) {
-                rootState = RootState.Failed(error.message ?: "Не удалось получить root")
-                preferences.edit().putBoolean("root", false).apply()
-                message = "Root не получен"
-            }
-        }
-    }
+    fun connectRoot(onReady: () -> Unit = {}) = Hub.connectRoot(onReady)
 
-    fun disconnectRoot() {
-        val old = session
-        session = null
-        old?.close()
-        rootState = RootState.Off
-        preferences.edit().putBoolean("root", false).apply()
-        refresh()
-    }
+    fun disconnectRoot() = Hub.disconnectRoot()
 
     /** Shared storage is reachable directly, except the folders Android closes to every app. */
     private fun isOpen(path: String): Boolean =
@@ -240,8 +207,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     private val denied = mutableStateMapOf<String, Boolean>()
     var expanded by mutableStateOf(emptySet<String>())
         private set
-    var revision by mutableIntStateOf(0)
-        private set
+    private var reloads by mutableIntStateOf(0)
+    val revision get() = reloads + Hub.changes
     private val loads = HashMap<String, Job>()
 
     /** Scroll position of every visited folder, so going back lands where the user left. */
@@ -250,7 +217,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     fun isDenied(path: String) = path in denied
 
     fun refresh() {
-        revision++
+        reloads++
     }
 
     fun load(path: String) {
@@ -297,9 +264,12 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         private set
     var clip by mutableStateOf<Clip?>(null)
         private set
-    var task by mutableStateOf<Task?>(null)
-        private set
-    var message by mutableStateOf<String?>(null)
+    val task get() = Hub.task
+    var message
+        get() = Hub.message
+        set(value) {
+            Hub.message = value
+        }
 
     val isSelecting get() = selecting || selection.isNotEmpty()
 
@@ -397,40 +367,13 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private var taskJob: Job? = null
-
-    fun cancelTask() {
-        taskJob?.cancel()
-    }
+    fun cancelTask() = Hub.cancel()
 
     private fun run(
         title: String,
         after: () -> Unit = {},
         work: (active: () -> Unit, report: (String, Float?) -> Unit) -> Unit,
-    ) {
-        if (task != null) {
-            message = "Дождитесь окончания текущей операции"
-            return
-        }
-        task = Task(title, "", null)
-        taskJob = viewModelScope.launch {
-            var succeeded = false
-            try {
-                withContext(Dispatchers.IO) {
-                    work({ ensureActive() }) { item, progress -> task = Task(title, item, progress) }
-                }
-                succeeded = true
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                message = error.message ?: "Операция не выполнена"
-            } finally {
-                task = null
-                refresh()
-                if (succeeded) after()
-            }
-        }
-    }
+    ) = Hub.run(title, after, work)
 
     // Search
 
@@ -444,6 +387,19 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     var searchRunning by mutableStateOf(false)
         private set
     private var searchJob: Job? = null
+
+    // Picking a file for another app
+
+    var picker by mutableStateOf<PickRequest?>(null)
+
+    fun pick(paths: List<String>) {
+        val request = picker ?: return
+        if (paths.any { !isOpen(it) || Zip.isInside(it) || !File(it).isFile || !request.accepts(it) }) {
+            message = "Отдать можно только подходящие файлы из памяти телефона"
+            return
+        }
+        request.onPick(paths)
+    }
 
     fun openSearch() {
         clearSelection()
@@ -536,9 +492,5 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     private fun print(text: String) {
         consoleText = (consoleText + text).takeLast(60_000)
-    }
-
-    override fun onCleared() {
-        session?.close()
     }
 }

@@ -107,4 +107,12 @@ class RootTest {
         assertThrows(IOException::class.java) { Zip.extract(listOf(Zip.root(evil.path)), out, {}) {} }
         assertFalse(File(temp.root, "escaped.txt").exists())
     }
+
+    @Test fun overwritesAnExistingFileOnly() {
+        val client = connect()
+        val file = File(temp.root, "conf").apply { writeText("старое значение") }
+        client.write(file.path, "новое".toByteArray())
+        assertEquals("новое", file.readText())
+        assertThrows(IOException::class.java) { client.write("${temp.root.path}/нет", ByteArray(1)) }
+    }
 }

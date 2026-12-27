@@ -16,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -23,9 +24,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.qwenz.treex.AppModel
 import com.qwenz.treex.fs.Entry
+import com.qwenz.treex.fs.Kind
 import com.qwenz.treex.fs.Sort
 import com.qwenz.treex.fs.Zip
 import com.qwenz.treex.fs.flattenTree
+import com.qwenz.treex.ops.Hub
+import com.qwenz.treex.viewer.View
+import com.qwenz.treex.viewer.viewOf
+import com.qwenz.treex.viewer.viewerIntent
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.glass.rememberGlasmioMenuAnchorState
 import io.github.neoruaa.glasmio.icons.SfIcon
@@ -41,16 +47,43 @@ val sortTitles = listOf(
     Sort.Type to "По типу",
 )
 
-/** Folders open in place, archives as folders, everything else in another app. */
+/** Folders open in place, archives as folders, media and text here, everything else in another app. */
 fun AppModel.openEntry(entry: Entry, context: android.content.Context) {
     val extension = entry.name.substringAfterLast('.', "").lowercase()
+    val inside = Zip.isInside(entry.path)
+    val view = viewOf(entry.name) ?: View.Text.takeIf { !entry.isDirectory && looksLikeText(entry) }
     when {
         entry.isDirectory -> openFolder(entry.path)
-        // An APK is normally installed; "Открыть как архив" is in the selection menu.
-        extension in setOf("zip", "jar", "aar") && !Zip.isInside(entry.path) && File(entry.path).canRead() ->
-            openFolder(Zip.root(entry.path))
+        picker != null -> pick(listOf(entry.path))
+        // An APK is normally installed; it opens as a folder from a long press.
+        extension in setOf("zip", "jar", "aar") && !inside && File(entry.path).canRead() -> openFolder(Zip.root(entry.path))
+        view != null -> {
+            // The neighbours to swipe through, in the order on screen.
+            Hub.playlist = children[File(entry.path).parent].orEmpty().filter { !it.isDirectory }.map { it.path }
+            materialize(entry.path) { file ->
+                val copied = file.path != entry.path
+                context.startActivity(
+                    viewerIntent(context, file, entry.path.takeIf { copied && !inside }, readOnly = inside),
+                )
+            }
+        }
         else -> materialize(entry.path) { file -> openFile(context, file) { message = it } }
     }
+}
+
+/** A small file without a telling extension that holds no zero bytes, like a system config. */
+private fun looksLikeText(entry: Entry): Boolean {
+    if (entry.kind != Kind.Other || entry.size > 256 * 1024 || Zip.isInside(entry.path)) return false
+    val file = File(entry.path)
+    // Root-only files cannot be sniffed here: take the ones without an extension on trust.
+    if (!file.canRead()) return '.' !in entry.name
+    return runCatching {
+        file.inputStream().use { input ->
+            val head = ByteArray(2048)
+            val read = input.read(head)
+            (0 until read).none { head[it] == 0.toByte() }
+        }
+    }.getOrDefault(false)
 }
 
 @Composable
@@ -115,10 +148,11 @@ fun FolderPage(model: AppModel, key: String, path: String, frame: Frame, show: (
                 },
                 onLongClick = {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    model.select(entry.path)
+                    if (model.picker?.multiple != false) model.select(entry.path)
                 },
                 onToggle = { model.toggle(entry.path) },
-                modifier = Modifier.animateItem(),
+                modifier = Modifier.animateItem()
+                    .alpha(if (entry.isDirectory || model.picker?.accepts?.invoke(entry.path) != false) 1f else .4f),
             )
         }
         if (rows.isEmpty() && path in model.children) {

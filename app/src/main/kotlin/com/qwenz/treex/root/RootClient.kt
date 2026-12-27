@@ -133,6 +133,11 @@ class RootClient(input: InputStream, output: OutputStream, private val onClose: 
         }
     }
 
+    /** Replaces the contents of an existing file, keeping its owner and permissions. */
+    fun write(path: String, content: ByteArray) {
+        call(Wire.WRITE) { text(path); writeInt(content.size); write(content) }
+    }
+
     /** Streams a file only root can read into [output]. */
     fun read(path: String, output: OutputStream, checkActive: () -> Unit) {
         call(Wire.READ, checkActive, { output.write(it.payload) }) { text(path) }

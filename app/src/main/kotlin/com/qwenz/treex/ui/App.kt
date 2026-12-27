@@ -235,6 +235,7 @@ fun TreexApp(model: AppModel) {
                     ) {
                         Message(model)
                         TaskCard(model)
+                        if (!model.searching) PickBar(model)
                         if (!model.searching) ClipBar(model)
                     }
                     if (page !is Page.Console && !(model.searching && morph >= 1f)) {
@@ -278,6 +279,16 @@ fun TreexApp(model: AppModel) {
 private fun SelectionBar(model: AppModel, modifier: Modifier, show: (Dialog) -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val folder = (model.currentPage as? Page.Folder)?.path ?: return
+    if (model.picker != null) {
+        GlasmioBottomToolbar(modifier) {
+            Row(Modifier.fillMaxWidth(), Arrangement.Center) {
+                GlasmioButton(onClick = { model.pick(model.selectedRoots()) }) {
+                    Text("Выбрать (${model.selection.size})", color = GlasmioTheme.colors.accent, style = GlasmioTheme.textStyles.headline)
+                }
+            }
+        }
+        return
+    }
     val archive = com.qwenz.treex.fs.Zip.isInside(folder)
     val count = model.selection.size
     GlasmioBottomToolbar(modifier) {
@@ -331,6 +342,24 @@ private fun ClipBar(model: AppModel) {
         }
         GlasmioButton(onClick = { model.dropClip() }) {
             Text("Отмена", color = colors.content, style = GlasmioTheme.textStyles.headline)
+        }
+    }
+}
+
+@Composable
+private fun PickBar(model: AppModel) {
+    val request = model.picker ?: return
+    if (model.isSelecting) return
+    val colors = GlasmioTheme.colors
+    GlassSurface(Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (request.multiple) "Выберите файлы" else "Выберите файл",
+                Modifier.weight(1f),
+                style = GlasmioTheme.textStyles.headline,
+                color = colors.content,
+            )
+            GlasmioButton(onClick = request.onCancel) { Text("Отмена", color = colors.content) }
         }
     }
 }
