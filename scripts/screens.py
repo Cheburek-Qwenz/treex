@@ -235,9 +235,10 @@ def main():
     type_text("Main")
     find("Main.kt")
     shot("15-search")
-    for _ in range(2):
+    for _ in range(2):  # the first press hides the keyboard, the second closes search
         shell("input keyevent BACK")
         time.sleep(2)
+    assert on_screen("архив.zip"), "Back did not return from search to the open folder"
     tap("Настройки")
     shot("16-settings")
     shell("input swipe 540 1900 540 500 300")

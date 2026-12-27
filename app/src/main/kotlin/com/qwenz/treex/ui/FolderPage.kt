@@ -141,6 +141,8 @@ fun FolderPage(model: AppModel, key: String, path: String, frame: Frame, show: (
         menuAnchorState = createAnchor,
         expandFromAnchor = Alignment.End,
         anchor = {},
+        // A morphing menu lingers under the dialog that it opens.
+        morphFromAnchor = false,
     ) { backdrop, close ->
         GlasmioMenuItem("Новая папка", { close(); show(Dialog.Create(folder = true)) }, systemName = "folder.badge.plus", backdrop = backdrop)
         GlasmioMenuItem("Новый файл", { close(); show(Dialog.Create(folder = false)) }, systemName = "doc.badge.plus", backdrop = backdrop)
@@ -152,6 +154,8 @@ fun FolderPage(model: AppModel, key: String, path: String, frame: Frame, show: (
         menuAnchorState = moreAnchor,
         expandFromAnchor = Alignment.End,
         anchor = {},
+        // A morphing menu lingers under the dialog that it opens.
+        morphFromAnchor = false,
     ) { backdrop, close ->
         GlasmioMenuItem("Выбрать", { close(); model.startSelecting() }, systemName = "checkmark.circle", backdrop = backdrop)
         if (archive) {

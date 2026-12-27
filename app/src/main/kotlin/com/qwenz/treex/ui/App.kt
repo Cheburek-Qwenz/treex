@@ -197,9 +197,16 @@ fun TreexApp(model: AppModel) {
                         else listOf(entries.getValue(Tab.Browse).last()) + entries.getValue(model.tab),
                         modifier = Modifier.fillMaxSize(),
                         retainedTabKeys = Tab.entries.map { model.stacks.getValue(it).first() }.toSet(),
+                        // This handler outranks the search's own one, so it closes search and selection first.
                         onBack = {
-                            if (model.stacks.getValue(model.tab).size > 1) model.pop() else model.selectTab(Tab.Browse)
+                            when {
+                                model.searching -> model.closeSearch()
+                                model.isSelecting -> model.clearSelection()
+                                model.stacks.getValue(model.tab).size > 1 -> model.pop()
+                                else -> model.selectTab(Tab.Browse)
+                            }
                         },
+                        swipeBackEnabled = !model.searching && !model.isSelecting,
                         transitionSpec = {
                             if (changesTab()) fadeIn() togetherWith fadeOut()
                             else iosTransitionSpec<String>(direction, density).invoke(this)
