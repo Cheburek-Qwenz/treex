@@ -249,8 +249,13 @@ def main():
     shot("17b-unfolded")
     tap("Обзор")
     time.sleep(2)
-    if not on_screen("Консоль"):
-        tap("Обзор")
+    shell("input tap 270 2330")  # tapping the selected tab again returns to its first page
+    shot("17c-reselect")
+    for _ in range(4):
+        if on_screen("Консоль"):
+            break
+        shell("input keyevent BACK")
+        time.sleep(2)
     tap("Консоль")
     tap("Команда")
     type_text("ls%s/sdcard/Demo")
