@@ -5,6 +5,7 @@ import com.qwenz.treex.fs.BatchRename
 import com.qwenz.treex.fs.Duplicates
 import com.qwenz.treex.fs.Trash
 import com.qwenz.treex.fs.digests
+import com.qwenz.treex.fs.largest
 import com.qwenz.treex.fs.measure
 import com.qwenz.treex.fs.treemap
 import org.junit.Assert.assertEquals
@@ -86,6 +87,19 @@ class ToolsTest {
 
     @Test fun checksumsMatchKnownValues() {
         assertEquals(listOf("900150983cd24fb0d6963f7d28e17f72"), digests(file("abc", "abc"), listOf("MD5")))
+    }
+
+    @Test fun measuresDeepTreesAndFindsTheLargest() {
+        for (a in 0 until 6) for (b in 0 until 6) for (c in 1..5) file("p/$a/$b/$c", "x".repeat(c + a))
+        file("p/loose", "x".repeat(100))
+        var tops = 0
+        val node = measure(File(temp.root, "p"), partial = { tops++ })
+        assertEquals(6, tops)
+        assertEquals(100L + (0 until 6).sumOf { a -> 6L * (1..5).sumOf { it + a } }, node.size)
+        assertEquals(listOf("loose", "5"), node.largest(2).map { it.name })
+        assertThrows(java.util.concurrent.CancellationException::class.java) {
+            measure(File(temp.root, "p"), checkActive = { throw java.util.concurrent.CancellationException() })
+        }
     }
 
     @Test fun measuresAndLaysOut() {

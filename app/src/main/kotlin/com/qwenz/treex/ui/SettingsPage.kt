@@ -41,6 +41,11 @@ fun Toggle(title: String, checked: Boolean, first: Boolean, enabled: Boolean = t
 fun SettingsPage(model: AppModel, frame: Frame) {
     val state = model.rootState
     ListPage("Настройки", frame) {
+        item("turbo") {
+            Group(footer = "Выключает стекло, фон, миниатюры и переходы. Ваши настройки оформления запоминаются.") {
+                Toggle("Оптимизация", model.turbo, first = true) { model.chooseTurbo(it) }
+            }
+        }
         item("look") {
             Group {
                 GlasmioListRow(
@@ -83,7 +88,7 @@ fun SettingsPage(model: AppModel, frame: Frame) {
         }
         item("about") {
             Group("О приложении") {
-                GlasmioListRow("Treex", detail = "0.4.0", showTopSeparator = false)
+                GlasmioListRow("Treex", detail = "0.5.0", showTopSeparator = false)
                 GlasmioListRow("Интерфейс", detail = "Glasmio 0.1.7")
             }
         }

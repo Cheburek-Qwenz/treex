@@ -1,7 +1,15 @@
 package com.qwenz.treex.fs
 
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.attribute.BasicFileAttributes
+import java.util.PriorityQueue
+import java.util.concurrent.ForkJoinPool
+import java.util.concurrent.ForkJoinTask
+import java.util.concurrent.RecursiveAction
+import java.util.concurrent.RecursiveTask
 
 /** One file or folder with the space it takes; children are sorted biggest first. */
 class Node(val name: String, val path: String, val size: Long, val children: List<Node>?) {
@@ -13,14 +21,86 @@ class Node(val name: String, val path: String, val size: Long, val children: Lis
     }
 }
 
-fun measure(file: File, checkActive: () -> Unit = {}, report: (String) -> Unit = {}): Node {
+/**
+ * Sizes of everything under [root]. Every entry is asked for its attributes once, and folders
+ * are walked in parallel: on Android each question to the storage is slow, not the arithmetic.
+ * [partial] receives the root with the top folders finished so far.
+ */
+fun measure(
+    root: File,
+    checkActive: () -> Unit = {},
+    report: (String) -> Unit = {},
+    partial: (Node) -> Unit = {},
+): Node {
+    val done = ArrayList<Node>()
+
+    fun nodeOf(folder: File, children: List<Node>) =
+        children.sortedByDescending { it.size }.let { sorted -> Node(folder.name, folder.path, sorted.sumOf { it.size }, sorted) }
+
+    class Walk(val folder: File, val top: Boolean) : RecursiveTask<Node>() {
+        override fun compute(): Node {
+            checkActive()
+            report(folder.name)
+            val files = ArrayList<Node>()
+            val folders = ArrayList<Walk>()
+            for (name in folder.list().orEmpty()) {
+                checkActive()
+                val child = File(folder, name)
+                val attributes = attributesOf(child) ?: continue
+                when {
+                    attributes.isDirectory -> folders += Walk(child, false)
+                    else -> files += Node(name, child.path, if (attributes.isSymbolicLink) 0 else attributes.size(), null)
+                }
+            }
+            if (top) {
+                synchronized(done) { done += files }
+                folders.map { walk ->
+                    object : RecursiveAction() {
+                        override fun compute() {
+                            val node = walk.invoke()
+                            synchronized(done) {
+                                done += node
+                                partial(nodeOf(folder, done))
+                            }
+                        }
+                    }
+                }.let { ForkJoinTask.invokeAll(it) }
+                return synchronized(done) { nodeOf(folder, done) }
+            }
+            ForkJoinTask.invokeAll(folders)
+            folders.forEach { files += it.join() }
+            return nodeOf(folder, files)
+        }
+    }
+
     checkActive()
-    if (Files.isSymbolicLink(file.toPath())) return Node(file.name, file.path, 0, null)
-    if (!file.isDirectory) return Node(file.name, file.path, file.length(), null)
-    report(file.name)
-    val children = file.list().orEmpty().map { measure(File(file, it), checkActive, report) }
-        .sortedByDescending { it.size }
-    return Node(file.name, file.path, children.sumOf { it.size }, children)
+    val attributes = attributesOf(root)
+    if (attributes?.isDirectory != true) return Node(root.name, root.path, attributes?.size() ?: 0, null)
+    val pool = ForkJoinPool(8)
+    try {
+        return pool.invoke(Walk(root, true))
+    } finally {
+        pool.shutdownNow()
+    }
+}
+
+private fun attributesOf(file: File): BasicFileAttributes? = try {
+    Files.readAttributes(file.toPath(), BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+} catch (_: IOException) {
+    null
+}
+
+/** The biggest files anywhere under this node, biggest first. */
+fun Node.largest(count: Int): List<Node> {
+    val smallestFirst = PriorityQueue<Node>(compareBy { it.size })
+    fun visit(node: Node) {
+        val children = node.children
+        if (children != null) return children.forEach(::visit)
+        smallestFirst.add(node)
+        if (smallestFirst.size > count) smallestFirst.poll()
+    }
+    visit(this)
+    return smallestFirst.sortedByDescending { it.size }
 }
 
 /** A rectangle in the unit square. */

@@ -499,6 +499,7 @@ def main():
     shell("dd if=/dev/zero of=/sdcard/00Tools/big.bin bs=1048576 count=700")
     step("background-copy", lambda: (open_tools_fresh(), background_copy()))
     step("usage-map", usage_map)
+    step("big-files", big_files_and_speed)
     step("restore", restore_from_bin)
     step("zip", pack_zip)
     step("checksums", checksums)
@@ -615,7 +616,7 @@ def save_apk():
     tap("Treex", last=True)
     shot("40-app")
     tap("Сохранить APK в Загрузки")
-    expect("/sdcard/Download/Treex 0.4.0.apk")
+    expect("/sdcard/Download/Treex 0.5.0.apk")
 
 
 def look_page():
@@ -664,6 +665,28 @@ def customised():
     tap("Ещё")
     tap("Сеткой")
     shot("47-custom-grid")
+
+
+def big_files_and_speed():
+    shell("mkdir -p /sdcard/Demo && dd if=/dev/zero of=/sdcard/Demo/huge.mp4 bs=1048576 count=40")
+    fresh("Что занимает место")
+    find("Пересчитать")
+    time.sleep(5)
+    tap("Большие файлы")
+    find("huge.mp4")
+    shot("48-big-files")
+    fresh()
+    shot("49-home")
+    tap("Оптимизация")
+    shot("50-optimized")
+    prefs = shell(f"cat /data/data/{PACKAGE}/shared_prefs/treex.xml")
+    assert 'name="turbo" value="true"' in prefs, prefs
+    tap_starting("Свободно")
+    tap("Demo")
+    find("huge.mp4")
+    shot("51-optimized-folder")
+    fresh()
+    tap("Оптимизация")
 
 
 def open_tools_fresh():

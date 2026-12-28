@@ -1,5 +1,9 @@
 package com.qwenz.treex.ui
 
+import io.github.neoruaa.glasmio.scaffold.GlasmioHeaderAction
+import io.github.neoruaa.glasmio.icons.SfIcon
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.SideEffect
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
@@ -38,6 +42,17 @@ fun HomePage(model: AppModel, frame: Frame) {
     val volumes = model.places.filter { it.isVolume }
     val folders = model.places.filterNot { it.isVolume }
     val state = model.rootState
+    val turbo = model.turbo
+    val accent = GlasmioTheme.colors.accent
+    val actions = remember(turbo, accent) {
+        val icon = if (turbo) "bolt.fill" else "bolt"
+        listOf(
+            GlasmioHeaderAction("turbo", icon, "Оптимизация", { model.chooseTurbo(!model.turbo) }) {
+                if (turbo) SfIcon("bolt.fill", null, tint = accent) else SfIcon("bolt", null)
+            },
+        )
+    }
+    SideEffect { frame.header.actions = actions }
     ListPage("Treex", frame) {
         item("volumes") {
             Group("Хранилище") {

@@ -14,8 +14,8 @@ android {
         applicationId = "com.qwenz.treex"
         minSdk = 31
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.5.0"
     }
     // A stable key lets a new build install over the old one. CI passes it in from a secret;
     // without one, Android's own temporary debug key is used.

@@ -43,7 +43,12 @@ open class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
                 onDispose {}
             }
-            TreexTheme(dark, accentColor(model.accent, model.look.hue, dark), model.glass, model.look) {
+            TreexTheme(
+                dark,
+                accentColor(model.accent, model.look.hue, dark),
+                model.glass && !model.turbo,
+                model.look.optimized(model.turbo),
+            ) {
                 // Without the permission the progress notification is hidden, the work still runs.
                 val working = Hub.task != null
                 LaunchedEffect(working) {

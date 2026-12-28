@@ -19,7 +19,11 @@ data class Look(
     val density: Density = Density.Normal,
     val colorfulFolders: Boolean = false,
     val treeLines: Boolean = true,
+    /** Set by the optimization switch, never saved. */
+    val lite: Boolean = false,
 ) {
+    fun optimized(on: Boolean) = if (on) copy(wallpaper = 0, lite = true) else this
+
     fun save(preferences: SharedPreferences) {
         preferences.edit()
             .putFloat("hue", hue).putBoolean("black", black).putLong("wallpaper", wallpaper).putFloat("dim", dim)
@@ -48,8 +52,8 @@ fun accentColor(accent: Accent, hue: Float, dark: Boolean): Color =
 
 /** The launcher icons are aliases of the main activity; exactly one is enabled. */
 enum class AppIcon(val title: String, val alias: String, val color: Long) {
-    Forest("Лес", "IconForest", 0xFF1C7554),
-    Night("Ночь", "IconNight", 0xFF1B1F3B),
+    Forest("Лес", "IconForest", 0xFF123C2E),
+    Night("Ночь", "IconNight", 0xFF2D3470),
     Sunset("Закат", "IconSunset", 0xFFD9572B);
 
     private fun component(context: Context) = ComponentName(context, "com.qwenz.treex.$alias")

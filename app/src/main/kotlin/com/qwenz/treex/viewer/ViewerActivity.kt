@@ -76,7 +76,7 @@ open class ViewerActivity : ComponentActivity() {
         val preferences = getSharedPreferences("treex", 0)
         val appearance = Appearance.entries.getOrElse(preferences.getInt("appearance", 0)) { Appearance.System }
         val accent = Accent.entries.getOrElse(preferences.getInt("accent", 0)) { Accent.Blue }
-        val glass = preferences.getBoolean("glass", true)
+        val glass = preferences.getBoolean("glass", true) && !preferences.getBoolean("turbo", false)
         val look = Look.load(preferences)
         val media = view == View.Image || view == View.Video
         setContent {

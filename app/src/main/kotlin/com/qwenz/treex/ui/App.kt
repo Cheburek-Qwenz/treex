@@ -2,6 +2,8 @@ package com.qwenz.treex.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -101,7 +103,7 @@ fun TreexApp(model: AppModel) {
     val headers = remember { HashMap<String, HeaderState>() }
     fun header(key: String) = headers.getOrPut(key) { HeaderState() }
 
-    val wallpaper = rememberWallpaper(model.look.wallpaper)
+    val wallpaper = rememberWallpaper(LocalLook.current.wallpaper)
     var query by remember { mutableStateOf(TextFieldValue()) }
     var searchSource by remember { mutableStateOf<Rect?>(null) }
     val searchTransition = rememberGlasmioSearchTransition(model.searching)
@@ -178,7 +180,7 @@ fun TreexApp(model: AppModel) {
                                         is Page.Folder -> FolderPage(model, entryKey, target.path, frame) { dialog = it }
                                         is Page.Console -> ConsolePage(model, frame)
                                         Page.LookSettings -> LookPage(model, frame)
-                                        is Page.Usage -> UsagePage(model, target.path, frame)
+                                        is Page.Usage -> UsagePage(model, target.path, frame) { dialog = it }
                                         Page.Duplicates -> DuplicatesPage(model, frame) { dialog = it }
                                         Page.Bin -> BinPage(model, frame) { dialog = it }
                                         Page.Apps -> AppsPage(model, frame) { dialog = it }
@@ -215,15 +217,18 @@ fun TreexApp(model: AppModel) {
                         },
                         swipeBackEnabled = !model.searching && !model.isSelecting,
                         transitionSpec = {
-                            if (changesTab()) fadeIn() togetherWith fadeOut()
+                            if (model.turbo) EnterTransition.None togetherWith ExitTransition.None
+                            else if (changesTab()) fadeIn() togetherWith fadeOut()
                             else iosTransitionSpec<String>(direction, density).invoke(this)
                         },
                         popTransitionSpec = {
-                            if (changesTab()) fadeIn() togetherWith fadeOut()
+                            if (model.turbo) EnterTransition.None togetherWith ExitTransition.None
+                            else if (changesTab()) fadeIn() togetherWith fadeOut()
                             else iosPopTransitionSpec<String>(direction, density).invoke(this)
                         },
                         predictivePopTransitionSpec = { edge ->
-                            if (changesTab()) fadeIn() togetherWith fadeOut()
+                            if (model.turbo) EnterTransition.None togetherWith ExitTransition.None
+                            else if (changesTab()) fadeIn() togetherWith fadeOut()
                             else iosPredictivePopTransitionSpec<String>(direction, density).invoke(this, edge)
                         },
                     )

@@ -85,7 +85,7 @@ fun LookPage(model: AppModel, frame: Frame) {
         }
         item("glass") {
             Group(footer = "Если список дёргается при прокрутке, выключите стекло: панели станут непрозрачными.") {
-                Toggle("Жидкое стекло", model.glass, first = true) { model.chooseGlass(it) }
+                Toggle("Жидкое стекло", model.glass, first = true, enabled = !model.turbo) { model.chooseGlass(it) }
             }
         }
         item("wallpaper") {

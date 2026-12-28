@@ -1,8 +1,6 @@
 <resources>
     <color name="ground">#F4F6F3</color>
     <color name="leaf">#1C7554</color>
-    <color name="night">#1B1F3B</color>
-    <color name="sunset">#D9572B</color>
     <style name="Theme.Treex" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/ground</item>
     </style>

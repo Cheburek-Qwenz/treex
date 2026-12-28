@@ -35,6 +35,11 @@ jobs:
           if [ -n "$KEY" ]; then
             echo "$KEY" | base64 -d > "$RUNNER_TEMP/signing.keystore"
             echo "SIGNING_KEYSTORE=$RUNNER_TEMP/signing.keystore" >> "$GITHUB_ENV"
+          elif [ "${{ github.event.repository.private }}" = "true" ]; then
+            # Until the secret is added, a private repository keeps the earlier key, so updates still install.
+            git fetch -q --depth=1 origin 58fc5d87f25ab4c992761bae07d8c3dd0475a3f3
+            git show FETCH_HEAD:debug.keystore > "$RUNNER_TEMP/signing.keystore"
+            echo "SIGNING_KEYSTORE=$RUNNER_TEMP/signing.keystore" >> "$GITHUB_ENV"
           fi
       - run: ./gradlew testDebugUnitTest assembleRelease --console=plain
       - run: cp app/build/outputs/apk/release/app-release.apk Treex.apk

@@ -41,8 +41,9 @@ private val decoding = Dispatchers.IO.limitedParallelism(3)
 
 @Composable
 fun EntryIcon(entry: Entry, modifier: Modifier = Modifier, size: Dp = 34.dp) {
-    val visual = entry.kind == Kind.Image || entry.kind == Kind.Video ||
-        entry.kind == Kind.Audio || entry.kind == Kind.App
+    // Optimization draws every file as its plain icon and decodes nothing.
+    val visual = !LocalLook.current.lite &&
+        (entry.kind == Kind.Image || entry.kind == Kind.Video || entry.kind == Kind.Audio || entry.kind == Kind.App)
     val context = LocalContext.current
     if (!visual) {
         val colorful = entry.isDirectory && LocalLook.current.colorfulFolders

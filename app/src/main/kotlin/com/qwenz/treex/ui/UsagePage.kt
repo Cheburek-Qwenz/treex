@@ -1,5 +1,11 @@
 package com.qwenz.treex.ui
 
+import com.qwenz.treex.fs.largest
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Arrangement
 import android.text.format.Formatter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -43,13 +49,29 @@ import java.io.File
 
 private const val BLOCKS = 16
 private const val ROWS = 100
+private const val BIG = 50
+
+@Composable
+private fun RowScope.Mode(title: String, chosen: Boolean, onClick: () -> Unit) {
+    val colors = GlasmioTheme.colors
+    Box(
+        Modifier.weight(1f)
+            .clip(CircleShape)
+            .background(if (chosen) colors.accent else colors.elevatedBackground)
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(title, style = GlasmioTheme.textStyles.subheadline, color = if (chosen) Color.White else colors.content)
+    }
+}
 
 /** One colour per block, shared between the map and the list under it. */
 private fun colorOf(index: Int): Color = Color.hsv((212f + index * 47f) % 360f, .62f, .74f)
 
 /** What takes the space: a map where area means size, then the same as a list. */
 @Composable
-fun UsagePage(model: AppModel, path: String, frame: Frame) {
+fun UsagePage(model: AppModel, path: String, frame: Frame, show: (Dialog) -> Unit) {
     val context = LocalContext.current
     val colors = GlasmioTheme.colors
     LaunchedEffect(path, model.revision) { model.measureUsage(path) }
@@ -66,6 +88,10 @@ fun UsagePage(model: AppModel, path: String, frame: Frame) {
     val node = remember(root, path) { root?.find(path) }
     val children = remember(node) { node?.children.orEmpty().filter { it.size > 0 } }
     val scanning = model.scanning
+    var byFile by remember(path) { mutableStateOf(false) }
+    val big = remember(node, byFile, model.revision) {
+        if (byFile) node?.largest(BIG).orEmpty().filter { it.size > 0 && File(it.path).exists() } else emptyList()
+    }
     fun size(bytes: Long) = Formatter.formatFileSize(context, bytes)
     fun open(child: Node) {
         if (child.isDirectory) model.open(Page.Usage(child.path)) else model.openEntry(entryOf(File(child.path)), context)
@@ -84,6 +110,41 @@ fun UsagePage(model: AppModel, path: String, frame: Frame) {
         }
         if (children.isEmpty()) {
             item("empty") { Note("Здесь пусто") }
+            return@ListPage
+        }
+        item("mode") {
+            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
+                Mode("Папки", !byFile) { byFile = false }
+                Mode("Большие файлы", byFile) { byFile = true }
+            }
+        }
+        if (byFile) {
+            items(big.size, key = { big[it].path }) { index ->
+                val file = big[index]
+                Row(
+                    Modifier.card(index == 0, index == big.lastIndex, colors.elevatedBackground)
+                        .separator(index > 0, colors.separator, 62.dp)
+                        .clickable { open(file) }
+                        .padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    EntryIcon(entryOf(File(file.path)))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(file.name, style = GlasmioTheme.textStyles.body, color = colors.content, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+                        Text(
+                            size(file.size) + "  " + File(file.path).parent.orEmpty().removePrefix("/storage/emulated/0"),
+                            style = GlasmioTheme.textStyles.caption1,
+                            color = colors.secondaryContent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Box(Modifier.clickable { show(Dialog.Delete(listOf(file.path))) }.padding(12.dp)) {
+                        SfIcon("trash", "Удалить ${file.name}", tint = colors.destructive, size = 20.dp)
+                    }
+                }
+            }
             return@ListPage
         }
         item("map") {

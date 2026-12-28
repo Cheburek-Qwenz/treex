@@ -141,6 +141,16 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         value.save(preferences)
     }
 
+    /** One switch that gives up the looks for speed; the chosen settings stay as they were. */
+    var turbo by mutableStateOf(preferences.getBoolean("turbo", false))
+        private set
+
+    fun chooseTurbo(value: Boolean) {
+        turbo = value
+        preferences.edit().putBoolean("turbo", value).apply()
+        message = if (value) "Оптимизация включена: без стекла, фона, миниатюр и переходов" else "Оптимизация выключена"
+    }
+
     fun chooseBin(value: Boolean) {
         useBin = value
         preferences.edit().putBoolean("bin", value).apply()
@@ -450,27 +460,37 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     var scanning by mutableStateOf<String?>(null)
         private set
     private var scanJob: Job? = null
+    private var scanningVolume = ""
     private var scanned = -1
 
     /** Measures the volume of [path] unless a fresh enough map is already here. */
     fun measureUsage(path: String, again: Boolean = false) {
         val volume = places.firstOrNull { it.isVolume && (path == it.path || path.startsWith(it.path + "/")) }?.path ?: return
-        val current = usage?.path == volume && scanned == revision
+        // A map that is here already, or is being made right now, is not made twice.
+        val current = scanned == revision && (usage?.path == volume || (scanJob?.isActive == true && scanningVolume == volume))
         if (!again && current) return
+        scanningVolume = volume
         scanJob?.cancel()
         scanned = revision
         if (usage?.path != volume) usage = null
         scanning = "…"
+        // With nothing on screen yet, show the folders as they are finished.
+        val live = usage == null
         scanJob = viewModelScope.launch {
             var last = 0L
             usage = withContext(Dispatchers.IO) {
-                measure(File(volume), { ensureActive() }) {
-                    val now = System.nanoTime()
-                    if (now - last > 100_000_000) {
-                        last = now
-                        scanning = it
-                    }
-                }
+                measure(
+                    File(volume),
+                    checkActive = { ensureActive() },
+                    report = {
+                        val now = System.nanoTime()
+                        if (now - last > 100_000_000) {
+                            last = now
+                            scanning = it
+                        }
+                    },
+                    partial = { if (live) usage = it },
+                )
             }
             scanning = null
         }

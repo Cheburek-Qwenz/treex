@@ -177,7 +177,7 @@ fun FolderPage(model: AppModel, key: String, path: String, frame: Frame, show: (
                     onClick = { tap(entry) },
                     onLongClick = { hold(entry) },
                     onToggle = { model.toggle(entry.path) },
-                    modifier = Modifier.animateItem().alpha(dimmed(entry)),
+                    modifier = (if (model.turbo) Modifier else Modifier.animateItem()).alpha(dimmed(entry)),
                 )
             }
         }
