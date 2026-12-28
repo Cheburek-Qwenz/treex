@@ -101,6 +101,7 @@ fun TreexApp(model: AppModel) {
     val headers = remember { HashMap<String, HeaderState>() }
     fun header(key: String) = headers.getOrPut(key) { HeaderState() }
 
+    val wallpaper = rememberWallpaper(model.look.wallpaper)
     var query by remember { mutableStateOf(TextFieldValue()) }
     var searchSource by remember { mutableStateOf<Rect?>(null) }
     val searchTransition = rememberGlasmioSearchTransition(model.searching)
@@ -162,7 +163,8 @@ fun TreexApp(model: AppModel) {
                 ) { headerPadding ->
                     val provider: (String) -> NavEntry<String> = { entryKey ->
                         NavEntry(key = entryKey, contentKey = entryKey) {
-                            GlasmioBackdropHost(sampledColor = colors.groupedBackground, modifier = Modifier.fillMaxSize()) {
+                            GlasmioBackdropHost(sampledColor = GlasmioTheme.colors.groupedBackground, modifier = Modifier.fillMaxSize()) {
+                                Wallpaper(wallpaper.value)
                                 Box(
                                     Modifier.fillMaxSize().then(
                                         if (model.currentKey == entryKey) Modifier.nestedScroll(scroll.nestedScrollConnection)
@@ -175,6 +177,11 @@ fun TreexApp(model: AppModel) {
                                         Page.Settings -> SettingsPage(model, frame)
                                         is Page.Folder -> FolderPage(model, entryKey, target.path, frame) { dialog = it }
                                         is Page.Console -> ConsolePage(model, frame)
+                                        Page.LookSettings -> LookPage(model, frame)
+                                        is Page.Usage -> UsagePage(model, target.path, frame)
+                                        Page.Duplicates -> DuplicatesPage(model, frame) { dialog = it }
+                                        Page.Bin -> BinPage(model, frame) { dialog = it }
+                                        Page.Apps -> AppsPage(model, frame) { dialog = it }
                                     }
                                 }
                                 GlasmioPageTitle(entryKey)
@@ -268,7 +275,7 @@ fun TreexApp(model: AppModel) {
                             )
                         }
                     }
-                    Dialogs(model, dialog) { dialog = null }
+                    Dialogs(model, dialog, { dialog = it }) { dialog = null }
                 }
             }
         }
@@ -305,8 +312,11 @@ private fun SelectionBar(model: AppModel, modifier: Modifier, show: (Dialog) -> 
                 ToolbarAction("square.and.arrow.up", "Отправить", count > 0) {
                     shareFiles(context, model.selectedRoots().map(::File)) { model.message = it }
                 }
-                ToolbarAction("pencil", "Имя", count == 1) { show(Dialog.Rename(model.selection.first())) }
-                ToolbarAction("info.circle", "Свойства", count > 0) { show(Dialog.Info(model.selectedRoots())) }
+                ToolbarAction("pencil", "Имя", count > 0) {
+                    val roots = model.selectedRoots()
+                    show(if (roots.size == 1) Dialog.Rename(roots[0]) else Dialog.RenameMany(roots))
+                }
+                ToolbarAction("ellipsis.circle", "Ещё действия", count > 0) { show(Dialog.More(model.selectedRoots())) }
             }
         }
     }

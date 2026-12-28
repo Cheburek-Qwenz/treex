@@ -1,6 +1,8 @@
 package com.qwenz.treex
 
 import android.app.Application
+import android.net.Uri
+import android.os.Environment
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -9,7 +11,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.qwenz.treex.fs.Archive
+import com.qwenz.treex.fs.BatchRename
+import com.qwenz.treex.fs.Copies
+import com.qwenz.treex.fs.Duplicates
 import com.qwenz.treex.fs.Entry
+import com.qwenz.treex.fs.FileOps
+import com.qwenz.treex.fs.Node
+import com.qwenz.treex.fs.Trash
+import com.qwenz.treex.fs.Trashed
+import com.qwenz.treex.fs.measure
 import com.qwenz.treex.fs.FileSource
 import com.qwenz.treex.fs.LocalSource
 import com.qwenz.treex.fs.Sort
@@ -42,6 +53,11 @@ sealed interface Page {
     data class Folder(val path: String) : Page
     data class Console(val directory: String) : Page
     data object Settings : Page
+    data object LookSettings : Page
+    data class Usage(val path: String) : Page
+    data object Duplicates : Page
+    data object Bin : Page
+    data object Apps : Page
 }
 
 enum class Tab { Browse, Settings }
@@ -60,6 +76,10 @@ enum class Accent(val title: String, val light: Long, val dark: Long) {
     Green("Зелёный", 0xFF1C7554, 0xFF63C79B),
     Orange("Оранжевый", 0xFFE8720C, 0xFFFF9F0A),
     Purple("Фиолетовый", 0xFF8944AB, 0xFFBF5AF2),
+    Pink("Розовый", 0xFFD6336C, 0xFFFF6B9D),
+    Red("Красный", 0xFFD70015, 0xFFFF453A),
+    Graphite("Графит", 0xFF48484A, 0xFFAEAEB2),
+    Custom("Свой", 0, 0),
 }
 
 class AppModel(application: Application) : AndroidViewModel(application) {
@@ -105,6 +125,52 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         showHidden = value
         preferences.edit().putBoolean("hidden", value).apply()
         selection = emptySet()
+    }
+
+    var look by mutableStateOf(Look.load(preferences))
+        private set
+    var useBin by mutableStateOf(preferences.getBoolean("bin", true))
+        private set
+    var favorites by mutableStateOf(preferences.getString("favorites", "").orEmpty().split('\n').filter { it.isNotEmpty() })
+        private set
+    var icon by mutableStateOf(AppIcon.entries.getOrElse(preferences.getInt("icon", 0)) { AppIcon.Forest })
+        private set
+
+    fun chooseLook(value: Look) {
+        look = value
+        value.save(preferences)
+    }
+
+    fun chooseBin(value: Boolean) {
+        useBin = value
+        preferences.edit().putBoolean("bin", value).apply()
+    }
+
+    fun chooseIcon(value: AppIcon) {
+        icon = value
+        preferences.edit().putInt("icon", value.ordinal).apply()
+        value.apply(getApplication())
+    }
+
+    fun toggleFavorite(path: String) {
+        favorites = if (path in favorites) favorites - path else favorites + path
+        preferences.edit().putString("favorites", favorites.joinToString("\n")).apply()
+    }
+
+    /** Copies the picture into the app, so it stays even if the original is deleted. */
+    fun chooseWallpaper(uri: Uri) {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val copied = withContext(Dispatchers.IO) {
+                runCatching {
+                    app.contentResolver.openInputStream(uri)!!.use { input ->
+                        File(app.filesDir, "wallpaper").outputStream().use(input::copyTo)
+                    }
+                }.isSuccess
+            }
+            if (copied) chooseLook(look.copy(wallpaper = System.currentTimeMillis()))
+            else message = "Не получилось взять эту картинку"
+        }
     }
 
     // Navigation: every tab keeps its own stack of page keys.
@@ -174,6 +240,11 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     fun titleOf(page: Page): String = when (page) {
         Page.Home -> "Treex"
         Page.Settings -> "Настройки"
+        Page.LookSettings -> "Оформление"
+        is Page.Usage -> if (places.any { it.isVolume && it.path == page.path }) "Место" else File(page.path).name
+        Page.Duplicates -> "Дубликаты"
+        Page.Bin -> "Корзина"
+        Page.Apps -> "Приложения"
         is Page.Console -> "Консоль"
         is Page.Folder -> titleOfPath(page.path)
     }
@@ -195,7 +266,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     fun disconnectRoot() = Hub.disconnectRoot()
 
     /** Shared storage is reachable directly, except the folders Android closes to every app. */
-    private fun isOpen(path: String): Boolean =
+    fun isOpen(path: String): Boolean =
         places.any { it.isVolume && (path == it.path || path.startsWith(it.path + "/")) && !path.startsWith(it.path + "/Android/") }
 
     private fun sourceFor(paths: List<String>): FileSource =
@@ -328,9 +399,169 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun delete(paths: List<String>) {
+    private fun volumeOf(path: String): String? =
+        places.firstOrNull { it.isVolume && path.startsWith(it.path + "/") }?.path
+
+    /** The bin exists only for files we can reach ourselves and that are not in it already. */
+    fun canBin(paths: List<String>): Boolean =
+        useBin && paths.all { isOpen(it) && volumeOf(it) != null && "/${Trash.FOLDER}" !in it }
+
+    fun delete(paths: List<String>, forever: Boolean = !canBin(paths)) {
         clearSelection()
-        run("Удаление") { active, report -> sourceFor(paths).delete(paths, active, report) }
+        if (forever) {
+            run("Удаление") { active, report -> sourceFor(paths).delete(paths, active, report) }
+            return
+        }
+        run("В корзину") { active, report ->
+            for (path in paths) {
+                active()
+                report(File(path).name, null)
+                Trash.move(File(volumeOf(path)!!), File(path))
+            }
+        }
+    }
+
+    fun compress(paths: List<String>, name: String) {
+        val target = currentFolder ?: return
+        clearSelection()
+        if (!paths.all(::isOpen) || !isOpen(target)) {
+            message = "Архивировать можно только файлы из памяти телефона"
+            return
+        }
+        run("Сжатие") { active, report -> Archive.pack(paths.map(::File), File(target), name, active, report) }
+    }
+
+    fun batchRename(paths: List<String>, names: List<String>) {
+        clearSelection()
+        if (!paths.all(::isOpen)) {
+            message = "Переименовать пачкой можно только в памяти телефона"
+            return
+        }
+        run("Переименование") { _, _ -> BatchRename.apply(paths.map(::File), names) }
+    }
+
+    // Tools
+
+    /** Counts returns to the app, so that lists owned by the system are read again. */
+    var resumed by mutableIntStateOf(0)
+
+    var usage by mutableStateOf<Node?>(null)
+        private set
+    var scanning by mutableStateOf<String?>(null)
+        private set
+    private var scanJob: Job? = null
+    private var scanned = -1
+
+    /** Measures the volume of [path] unless a fresh enough map is already here. */
+    fun measureUsage(path: String, again: Boolean = false) {
+        val volume = places.firstOrNull { it.isVolume && (path == it.path || path.startsWith(it.path + "/")) }?.path ?: return
+        val current = usage?.path == volume && scanned == revision
+        if (!again && current) return
+        scanJob?.cancel()
+        scanned = revision
+        if (usage?.path != volume) usage = null
+        scanning = "…"
+        scanJob = viewModelScope.launch {
+            var last = 0L
+            usage = withContext(Dispatchers.IO) {
+                measure(File(volume), { ensureActive() }) {
+                    val now = System.nanoTime()
+                    if (now - last > 100_000_000) {
+                        last = now
+                        scanning = it
+                    }
+                }
+            }
+            scanning = null
+        }
+    }
+
+    var duplicates by mutableStateOf<List<Copies>?>(null)
+        private set
+    var duplicateSearch by mutableStateOf<String?>(null)
+        private set
+    var extras by mutableStateOf(emptySet<String>())
+        private set
+    private var duplicateJob: Job? = null
+
+    /** A split app is saved as one .apks archive, which installers understand. */
+    fun saveApk(label: String, version: String, files: List<String>) {
+        val downloads = File(mainStorage, Environment.DIRECTORY_DOWNLOADS)
+        val stem = "$label $version".trim().replace('/', '-')
+        run("Сохранение APK") { active, report ->
+            downloads.mkdirs()
+            if (files.size == 1) {
+                val target = FileOps.uniqueTarget(downloads, "$stem.apk", false)
+                report(target.name, null)
+                File(files[0]).copyTo(target)
+            } else {
+                val packed = Archive.pack(files.map(::File), downloads, "$stem.apks.zip", active, report)
+                packed.renameTo(FileOps.uniqueTarget(downloads, "$stem.apks", false))
+            }
+            message = "Сохранено в Загрузки"
+        }
+    }
+
+    fun findDuplicates() {
+        duplicateJob?.cancel()
+        duplicates = null
+        extras = emptySet()
+        duplicateSearch = "…"
+        val volume = mainStorage
+        duplicateJob = viewModelScope.launch {
+            var last = 0L
+            duplicates = withContext(Dispatchers.IO) {
+                Duplicates.find(File(volume), { ensureActive() }) {
+                    val now = System.nanoTime()
+                    if (now - last > 100_000_000) {
+                        last = now
+                        duplicateSearch = it
+                    }
+                }
+            }
+            duplicateSearch = null
+        }
+    }
+
+    fun stopDuplicates() {
+        duplicateJob?.cancel()
+        duplicateSearch = null
+    }
+
+    fun markExtra(path: String) {
+        extras = if (path in extras) extras - path else extras + path
+    }
+
+    /** Keeps the first copy of every group. */
+    fun markAllExtras() {
+        extras = duplicates.orEmpty().flatMap { group -> group.files.drop(1).map { it.path } }.toSet()
+    }
+
+    fun deleteExtras() {
+        val groups = duplicates ?: return
+        if (task != null) {
+            message = "Дождитесь окончания текущей операции"
+            return
+        }
+        if (groups.any { group -> group.files.all { it.path in extras } }) {
+            message = "Оставьте хотя бы одну копию в каждой группе"
+            return
+        }
+        val gone = extras
+        delete(gone.toList())
+        duplicates = groups.map { it.copy(files = it.files.filter { file -> file.path !in gone }) }
+            .filter { it.files.size > 1 }
+        extras = emptySet()
+    }
+
+    suspend fun binContents(): List<Trashed> = withContext(Dispatchers.IO) {
+        places.filter { it.isVolume }.flatMap { Trash.list(File(it.path)) }.sortedByDescending { it.deleted }
+    }
+
+    fun restore(entry: Trashed) = run("Восстановление") { _, _ -> Trash.restore(entry) }
+
+    fun purge(entries: List<Trashed>) = run("Удаление") { active, report ->
+        entries.forEach { Trash.purge(it, active) { name -> report(name, null) } }
     }
 
     fun rename(path: String, name: String) {

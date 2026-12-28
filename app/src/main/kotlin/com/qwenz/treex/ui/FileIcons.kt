@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.lerp
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.qwenz.treex.docs.thumbnail
 import com.qwenz.treex.fs.Entry
@@ -39,30 +40,34 @@ private val missing: MutableSet<String> = java.util.concurrent.ConcurrentHashMap
 private val decoding = Dispatchers.IO.limitedParallelism(3)
 
 @Composable
-fun EntryIcon(entry: Entry, modifier: Modifier = Modifier) {
+fun EntryIcon(entry: Entry, modifier: Modifier = Modifier, size: Dp = 34.dp) {
     val visual = entry.kind == Kind.Image || entry.kind == Kind.Video ||
         entry.kind == Kind.Audio || entry.kind == Kind.App
     val context = LocalContext.current
     if (!visual) {
-        KindIcon(entry.kind, modifier.size(34.dp))
+        val colorful = entry.isDirectory && LocalLook.current.colorfulFolders
+        // The same folder keeps the same colour everywhere.
+        val folder = if (colorful) Color.hsv(((entry.name.hashCode() and 0x7fffffff) % 360).toFloat(), .62f, .84f) else null
+        KindIcon(entry.kind, modifier.size(size), folder)
         return
     }
-    val key = "${entry.path}:${entry.modified}"
+    val pixels = if (size > 40.dp) 256 else 128
+    val key = "${entry.path}:${entry.modified}:$pixels"
     val bitmap by produceState(cache.get(key), key) {
         value = cache.get(key)
         if (value == null && key !in missing) {
             value = withContext(decoding) {
-                thumbnail(context, entry.file, entry.kind, 128)?.asImageBitmap()?.also { cache.put(key, it) }
+                thumbnail(context, entry.file, entry.kind, pixels)?.asImageBitmap()?.also { cache.put(key, it) }
                     ?: run { missing.add(key); null }
             }
         }
     }
-    Box(modifier.size(34.dp)) {
+    Box(modifier.size(size)) {
         val ready = bitmap
         if (ready == null) {
-            KindIcon(entry.kind, Modifier.size(34.dp))
+            KindIcon(entry.kind, Modifier.size(size))
         } else {
-            Image(ready, null, Modifier.size(34.dp).clip(RoundedCornerShape(7.dp)), contentScale = ContentScale.Crop)
+            Image(ready, null, Modifier.size(size).clip(RoundedCornerShape(size / 5)), contentScale = ContentScale.Crop)
         }
     }
 }
@@ -81,13 +86,14 @@ private fun tint(kind: Kind) = when (kind) {
 
 /** Vector icons built once per size, with no image decoding and no font lookup. */
 @Composable
-fun KindIcon(kind: Kind, modifier: Modifier = Modifier) {
+fun KindIcon(kind: Kind, modifier: Modifier = Modifier, folder: Color? = null) {
     val accent = GlasmioTheme.colors.accent
     Box(
         modifier.drawWithCache {
             val w = size.width
             val h = size.height
-            val color = if (kind == Kind.Folder) lerp(accent, Color.Black, .12f) else tint(kind)
+            val base = folder ?: accent
+            val color = if (kind == Kind.Folder) lerp(base, Color.Black, .12f) else tint(kind)
             if (kind == Kind.Folder) {
                 val back = Path().apply {
                     moveTo(w * .06f, h * .24f)
@@ -100,7 +106,7 @@ fun KindIcon(kind: Kind, modifier: Modifier = Modifier) {
                     lineTo(w * .06f, h * .50f)
                     close()
                 }
-                val front = lerp(accent, Color.White, .22f)
+                val front = lerp(base, Color.White, .22f)
                 onDrawBehind {
                     drawPath(back, color)
                     drawRoundRect(

@@ -43,7 +43,7 @@ open class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
                 onDispose {}
             }
-            TreexTheme(dark, model.accent, model.glass) {
+            TreexTheme(dark, accentColor(model.accent, model.look.hue, dark), model.glass, model.look) {
                 // Without the permission the progress notification is hidden, the work still runs.
                 val working = Hub.task != null
                 LaunchedEffect(working) {
@@ -60,6 +60,7 @@ open class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        model.resumed++
         val granted = Environment.isExternalStorageManager()
         if (granted) model.start(places(this))
         allowed = granted

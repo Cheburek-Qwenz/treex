@@ -1,18 +1,10 @@
 package com.qwenz.treex.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.qwenz.treex.Accent
-import com.qwenz.treex.Appearance
 import com.qwenz.treex.AppModel
+import com.qwenz.treex.Page
 import com.qwenz.treex.RootState
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.icons.SfIcon
@@ -20,7 +12,7 @@ import io.github.neoruaa.glasmio.preference.GlasmioSwitchPreference
 import io.github.neoruaa.glasmio.ui.GlasmioListRow
 
 @Composable
-private fun Choice(title: String, chosen: Boolean, first: Boolean, leading: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
+fun Choice(title: String, chosen: Boolean, first: Boolean, leading: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     val accent = GlasmioTheme.colors.accent
     GlasmioListRow(
         title,
@@ -33,7 +25,7 @@ private fun Choice(title: String, chosen: Boolean, first: Boolean, leading: (@Co
 }
 
 @Composable
-private fun Toggle(title: String, checked: Boolean, first: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+fun Toggle(title: String, checked: Boolean, first: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     GlasmioSwitchPreference(
         title = { Text(title) },
         switchContentDescription = title,
@@ -47,32 +39,22 @@ private fun Toggle(title: String, checked: Boolean, first: Boolean, enabled: Boo
 
 @Composable
 fun SettingsPage(model: AppModel, frame: Frame) {
-    val dark = GlasmioTheme.colors.isDark
     val state = model.rootState
     ListPage("Настройки", frame) {
-        item("theme") {
-            Group("Тема") {
-                Appearance.entries.forEach { option ->
-                    Choice(option.title, model.appearance == option, option.ordinal == 0) { model.chooseAppearance(option) }
-                }
+        item("look") {
+            Group {
+                GlasmioListRow(
+                    "Оформление",
+                    subtitle = "Цвет, фон, стекло, вид списка, значок",
+                    systemName = "paintbrush",
+                    showTopSeparator = false,
+                    onClick = { model.open(Page.LookSettings) },
+                )
             }
         }
-        item("glass") {
-            Group(footer = "Если список дёргается при прокрутке, выключите стекло: панели станут непрозрачными.") {
-                Toggle("Жидкое стекло", model.glass, first = true) { model.chooseGlass(it) }
-            }
-        }
-        item("accent") {
-            Group("Цвет") {
-                Accent.entries.forEach { option ->
-                    val color = Color(if (dark) option.dark else option.light)
-                    Choice(
-                        option.title,
-                        model.accent == option,
-                        option.ordinal == 0,
-                        leading = { Box(Modifier.size(24.dp).clip(CircleShape).background(color)) },
-                    ) { model.chooseAccent(option) }
-                }
+        item("bin") {
+            Group(footer = "Удалённое лежит в корзине, пока вы её не очистите. Файлы из системных папок удаляются сразу.") {
+                Toggle("Корзина", model.useBin, first = true) { model.chooseBin(it) }
             }
         }
         item("files") {
@@ -101,7 +83,7 @@ fun SettingsPage(model: AppModel, frame: Frame) {
         }
         item("about") {
             Group("О приложении") {
-                GlasmioListRow("Treex", detail = "0.3.0", showTopSeparator = false)
+                GlasmioListRow("Treex", detail = "0.4.0", showTopSeparator = false)
                 GlasmioListRow("Интерфейс", detail = "Glasmio 0.1.7")
             }
         }

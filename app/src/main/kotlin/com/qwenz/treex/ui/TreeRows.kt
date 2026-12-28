@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.qwenz.treex.Density
 import com.qwenz.treex.fs.Entry
 import com.qwenz.treex.fs.TreeRow
 import io.github.neoruaa.glasmio.core.GlasmioTheme
@@ -57,8 +58,8 @@ fun Modifier.card(first: Boolean, last: Boolean, color: Color): Modifier {
         .background(color)
 }
 
-private fun Modifier.separator(shown: Boolean, color: Color) = if (!shown) this else drawBehind {
-    val start = 58.dp.toPx()
+fun Modifier.separator(shown: Boolean, color: Color, inset: Dp = 58.dp) = if (!shown) this else drawBehind {
+    val start = inset.toPx()
     drawLine(color, Offset(start, size.height - .5f), Offset(size.width - 16.dp.toPx(), size.height - .5f), 1f)
 }
 
@@ -91,22 +92,28 @@ fun FileRow(
     modifier: Modifier = Modifier,
 ) {
     val colors = GlasmioTheme.colors
+    val look = LocalLook.current
+    val height = when (look.density) {
+        Density.Compact -> 44.dp
+        Density.Normal -> 54.dp
+        Density.Large -> 68.dp
+    }
     Row(
         modifier
             .fillMaxWidth()
             .card(first, last, if (selected) colors.accent.copy(alpha = .14f) else colors.elevatedBackground)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .branches(row, colors.accent.copy(alpha = .38f))
+            .branches(row, if (look.treeLines) colors.accent.copy(alpha = .38f) else Color.Transparent)
             .separator(!last, colors.separator)
             .padding(start = Indent * row.depth)
-            .heightIn(min = 54.dp),
+            .heightIn(min = height),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (row.entry.isDirectory) {
             val angle by animateFloatAsState(if (row.expanded) 90f else 0f, label = "branch")
             val action = if (row.expanded) "Свернуть" else "Развернуть"
             Box(
-                Modifier.size(Toggle, 54.dp).clickable(onClick = onToggle),
+                Modifier.size(Toggle, height).clickable(onClick = onToggle),
                 contentAlignment = Alignment.Center,
             ) {
                 SfIcon(
@@ -120,7 +127,8 @@ fun FileRow(
         } else {
             Spacer(Modifier.width(Toggle))
         }
-        EntryBody(row.entry, selected, row.entry.name, if (row.entry.isDirectory) null else formatDate(row.entry.modified))
+        val detail = row.entry.isDirectory || look.density == Density.Compact
+        EntryBody(row.entry, selected, row.entry.name, if (detail) null else formatDate(row.entry.modified))
         if (row.entry.isDirectory) {
             SfIcon("chevron.forward", null, Modifier.padding(end = 14.dp), tint = colors.tertiaryContent, size = 13.dp)
         }
@@ -136,14 +144,20 @@ fun androidx.compose.foundation.layout.RowScope.EntryBody(
 ) {
     val colors = GlasmioTheme.colors
     val context = LocalContext.current
+    val density = LocalLook.current.density
+    val icon = when (density) {
+        Density.Compact -> 28.dp
+        Density.Normal -> 34.dp
+        Density.Large -> 44.dp
+    }
     if (selected) {
-        Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(icon), contentAlignment = Alignment.Center) {
             SfIcon("checkmark.circle.fill", "Выбрано", tint = colors.accent, size = 26.dp)
         }
     } else {
-        EntryIcon(entry)
+        EntryIcon(entry, size = icon)
     }
-    Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 6.dp)) {
+    Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = if (density == Density.Compact) 2.dp else 6.dp)) {
         Text(
             title,
             style = GlasmioTheme.textStyles.body,

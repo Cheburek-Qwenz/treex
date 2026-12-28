@@ -8,11 +8,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.qwenz.treex.AppModel
+import com.qwenz.treex.Page
 import com.qwenz.treex.RootState
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.preference.GlasmioPreferenceGroupTitle
 import io.github.neoruaa.glasmio.ui.GlasmioGroupedList
 import io.github.neoruaa.glasmio.ui.GlasmioListRow
+import java.io.File
 
 @Composable
 fun Group(title: String? = null, footer: String? = null, content: @Composable () -> Unit) {
@@ -60,6 +62,33 @@ fun HomePage(model: AppModel, frame: Frame) {
                         onClick = { model.openFolder(place.path) },
                     )
                 }
+            }
+        }
+        val favorites = model.favorites.filter { File(it).isDirectory || !model.isOpen(it) }
+        if (favorites.isNotEmpty()) item("favorites") {
+            Group("Избранное") {
+                favorites.forEachIndexed { index, path ->
+                    GlasmioListRow(
+                        File(path).name,
+                        subtitle = File(path).parent,
+                        systemName = "star",
+                        showTopSeparator = index > 0,
+                        onClick = { model.openFolder(path) },
+                    )
+                }
+            }
+        }
+        if (model.picker == null) item("tools") {
+            Group("Инструменты") {
+                GlasmioListRow(
+                    "Что занимает место",
+                    systemName = "chart.pie",
+                    showTopSeparator = false,
+                    onClick = { model.open(Page.Usage(volumes.first().path)) },
+                )
+                GlasmioListRow("Дубликаты", systemName = "doc.on.doc", onClick = { model.open(Page.Duplicates) })
+                GlasmioListRow("Приложения", systemName = "square.grid.2x2", onClick = { model.open(Page.Apps) })
+                GlasmioListRow("Корзина", systemName = "trash", onClick = { model.open(Page.Bin) })
             }
         }
         if (model.picker == null) item("root") {

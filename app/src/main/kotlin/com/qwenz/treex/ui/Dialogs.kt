@@ -1,5 +1,18 @@
 package com.qwenz.treex.ui
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.Dispatchers
+import com.qwenz.treex.fs.digests
+import com.qwenz.treex.fs.Trashed
+import com.qwenz.treex.fs.BatchRename
+import androidx.compose.runtime.rememberCoroutineScope
+import android.provider.Settings
+import android.net.Uri
+import android.content.Intent
+import android.content.ClipboardManager
+import android.content.ClipData
 import android.text.format.Formatter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -44,11 +57,18 @@ sealed interface Dialog {
     data class Rename(val path: String) : Dialog
     data class Delete(val paths: List<String>) : Dialog
     data class Info(val paths: List<String>) : Dialog
+    data class More(val paths: List<String>) : Dialog
+    data class Compress(val paths: List<String>) : Dialog
+    data class RenameMany(val paths: List<String>) : Dialog
+    data class Extras(val paths: List<String>) : Dialog
+    data class Binned(val entry: Trashed) : Dialog
+    data class EmptyBin(val entries: List<Trashed>) : Dialog
+    data class App(val app: InstalledApp) : Dialog
 }
 
 /** Keeps the last dialog composed after it closes, so Glasmio can animate it away. */
 @Composable
-fun Dialogs(model: AppModel, dialog: Dialog?, dismiss: () -> Unit) {
+fun Dialogs(model: AppModel, dialog: Dialog?, show: (Dialog) -> Unit, dismiss: () -> Unit) {
     var last by remember { mutableStateOf<Dialog?>(null) }
     var session by remember { mutableIntStateOf(0) }
     if (dialog != null && dialog != last) {
@@ -67,17 +87,55 @@ fun Dialogs(model: AppModel, dialog: Dialog?, dismiss: () -> Unit) {
                 visible, "Переименовать", remember { File(shown.path).name }, "Переименовать", dismiss,
             ) { model.rename(shown.path, it) }
 
-            is Dialog.Delete -> GlasmioAlertDialog(
-                visible = visible,
-                onDismissRequest = dismiss,
-                title = if (shown.paths.size == 1) "Удалить «${File(shown.paths[0]).name}»?" else "Удалить объекты: ${shown.paths.size}?",
-                message = "Корзины нет, вернуть удалённое не получится.",
-            ) {
-                Buttons {
-                    DialogButton("Отмена", onClick = dismiss)
-                    DialogButton("Удалить", destructive = true) { dismiss(); model.delete(shown.paths) }
-                }
-            }
+            is Dialog.Delete -> DeleteDialog(model, visible, shown.paths, dismiss)
+
+            is Dialog.Extras -> DeleteDialog(model, visible, shown.paths, dismiss) { model.deleteExtras() }
+
+            is Dialog.More -> ActionsDialog(
+                visible,
+                if (shown.paths.size == 1) File(shown.paths[0]).name else "Объектов: ${shown.paths.size}",
+                null,
+                dismiss,
+                listOf(
+                    "Свойства" to { show(Dialog.Info(shown.paths)) },
+                    "Сжать в ZIP" to { show(Dialog.Compress(shown.paths)) },
+                    "Переключить избранное" to {
+                        shown.paths.filter { File(it).isDirectory }.forEach(model::toggleFavorite)
+                        model.clearSelection()
+                    },
+                ),
+            )
+
+            is Dialog.Compress -> NameDialog(
+                visible,
+                "Сжать в ZIP",
+                remember { (shown.paths.singleOrNull()?.let { File(it).nameWithoutExtension } ?: "Архив") + ".zip" },
+                "Сжать",
+                dismiss,
+            ) { model.compress(shown.paths, it) }
+
+            is Dialog.RenameMany -> RenameManyDialog(model, visible, shown.paths, dismiss)
+
+            is Dialog.Binned -> ActionsDialog(
+                visible,
+                shown.entry.item.name,
+                shown.entry.original,
+                dismiss,
+                listOf(
+                    "Восстановить" to { model.restore(shown.entry) },
+                    "Удалить навсегда" to { model.purge(listOf(shown.entry)) },
+                ),
+            )
+
+            is Dialog.EmptyBin -> ActionsDialog(
+                visible,
+                "Очистить корзину?",
+                "Объектов: ${shown.entries.size}. Вернуть их будет нельзя.",
+                dismiss,
+                listOf("Удалить навсегда" to { model.purge(shown.entries) }),
+            )
+
+            is Dialog.App -> AppDialog(model, visible, shown.app, dismiss)
 
             is Dialog.Info -> InfoDialog(model, visible, shown.paths, dismiss)
         }
@@ -123,12 +181,16 @@ private fun InfoDialog(model: AppModel, visible: Boolean, paths: List<String>, d
     val context = LocalContext.current
     val size by produceState<Long?>(null, paths) { value = model.sizeOf(paths) }
     val single = paths.singleOrNull()?.let(::File)
+    var sums by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val file = single?.takeIf { it.isFile && it.canRead() }
     val lines = buildList {
         add("Размер: " + (size?.let { Formatter.formatFileSize(context, it) } ?: "считаю…"))
         if (single != null) {
             formatDate(single.lastModified()).takeIf { it.isNotEmpty() }?.let { add("Изменён: $it") }
             add(single.path)
         }
+        sums?.let { add(""); add(it) }
     }
     GlasmioAlertDialog(
         visible = visible,
@@ -136,8 +198,132 @@ private fun InfoDialog(model: AppModel, visible: Boolean, paths: List<String>, d
         title = single?.name ?: "Объектов: ${paths.size}",
         message = lines.joinToString("\n"),
     ) {
-        Buttons { DialogButton("Готово", primary = true, onClick = dismiss) }
+        Buttons {
+            if (file != null) {
+                if (sums == null || sums == COUNTING) {
+                    DialogButton("Суммы", enabled = sums == null) {
+                        sums = COUNTING
+                        scope.launch {
+                            val names = listOf("MD5", "SHA-1", "SHA-256")
+                            sums = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    names.zip(digests(file, names) { ensureActive() }).joinToString("\n") { "${it.first}: ${it.second}" }
+                                }.getOrElse { "Не получилось прочитать файл" }
+                            }
+                        }
+                    }
+                } else {
+                    DialogButton("Копировать") {
+                        context.getSystemService(ClipboardManager::class.java)
+                            .setPrimaryClip(ClipData.newPlainText(file.name, sums))
+                        model.message = "Суммы скопированы"
+                    }
+                }
+            }
+            DialogButton("Готово", primary = true, onClick = dismiss)
+        }
     }
+}
+
+private const val COUNTING = "Считаю суммы…"
+
+@Composable
+private fun DeleteDialog(
+    model: AppModel,
+    visible: Boolean,
+    paths: List<String>,
+    dismiss: () -> Unit,
+    delete: () -> Unit = { model.delete(paths) },
+) {
+    val bin = remember(paths) { model.canBin(paths) }
+    ActionsDialog(
+        visible,
+        if (paths.size == 1) "Удалить «${File(paths[0]).name}»?" else "Удалить объекты: ${paths.size}?",
+        if (bin) "Отправится в корзину." else "Мимо корзины: вернуть не получится.",
+        dismiss,
+        listOf((if (bin) "В корзину" else "Удалить навсегда") to delete),
+    )
+}
+
+/** A title, a column of actions and a way out. */
+@Composable
+private fun ActionsDialog(
+    visible: Boolean,
+    title: String,
+    message: String?,
+    dismiss: () -> Unit,
+    actions: List<Pair<String, () -> Unit>>,
+) {
+    GlasmioAlertDialog(visible = visible, onDismissRequest = dismiss, title = title, message = message) {
+        for ((label, action) in actions) {
+            Buttons {
+                DialogButton(label, destructive = label.startsWith("Удалить") || label == "В корзину") {
+                    dismiss()
+                    action()
+                }
+            }
+        }
+        Buttons { DialogButton("Отмена", onClick = dismiss) }
+    }
+}
+
+@Composable
+private fun RenameManyDialog(model: AppModel, visible: Boolean, paths: List<String>, dismiss: () -> Unit) {
+    val files = remember(paths) { paths.map(::File).sortedBy { it.name.lowercase() } }
+    var template by remember { mutableStateOf(TextFieldValue("{name} {n}")) }
+    var find by remember { mutableStateOf(TextFieldValue()) }
+    var replace by remember { mutableStateOf(TextFieldValue()) }
+    val names = BatchRename.names(files, template.text, find.text, replace.text)
+    val valid = names.all(FileOps::validName) && names.toSet().size == names.size
+    val preview = names.take(3).joinToString("\n") + if (names.size > 3) "\n…" else ""
+    GlasmioAlertDialog(
+        visible = visible,
+        onDismissRequest = dismiss,
+        title = "Переименовать: ${files.size}",
+        message = "{name} это старое имя, {n} номер по порядку.\n\n" +
+            if (valid) preview else "Имена повторяются или пустые",
+    ) {
+        GlasmioAlertFieldGroup {
+            GlasmioAlertTextField(template, { template = it }, placeholder = "Шаблон")
+            GlasmioAlertTextField(find, { find = it }, placeholder = "Найти в имени")
+            GlasmioAlertTextField(replace, { replace = it }, placeholder = "Заменить на")
+        }
+        Buttons {
+            DialogButton("Отмена", onClick = dismiss)
+            DialogButton("Готово", primary = true, enabled = valid) {
+                dismiss()
+                model.batchRename(files.map { it.path }, names)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppDialog(model: AppModel, visible: Boolean, app: InstalledApp, dismiss: () -> Unit) {
+    val context = LocalContext.current
+    fun start(intent: Intent) {
+        runCatching { context.startActivity(intent) }.onFailure { model.message = "Не получилось открыть" }
+    }
+    val own = app.packageName == context.packageName
+    ActionsDialog(
+        visible,
+        app.label,
+        app.packageName,
+        dismiss,
+        listOfNotNull(
+            "Сохранить APK в Загрузки" to { model.saveApk(app.label, app.version, app.files) },
+            if (own) null else "Открыть" to {
+                context.packageManager.getLaunchIntentForPackage(app.packageName)?.let(::start)
+                Unit
+            },
+            "О приложении" to {
+                start(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${app.packageName}")))
+            },
+            if (own || app.system) null else "Удалить приложение" to {
+                start(Intent(Intent.ACTION_DELETE, Uri.parse("package:${app.packageName}")))
+            },
+        ),
+    )
 }
 
 @Composable

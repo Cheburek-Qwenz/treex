@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.qwenz.treex.AppModel
+import com.qwenz.treex.Density
 import com.qwenz.treex.fs.Entry
 import com.qwenz.treex.fs.Kind
 import com.qwenz.treex.fs.Sort
@@ -95,8 +96,15 @@ fun FolderPage(model: AppModel, key: String, path: String, frame: Frame, show: (
         model.load(path)
         model.expanded.filter { it.startsWith(if (path == "/") "/" else "$path/") }.forEach(model::load)
     }
-    val rows by remember(path) {
-        derivedStateOf { flattenTree(path, model.children, model.expanded, model.showHidden) }
+    val grid = model.look.grid
+    val columns = when (model.look.density) {
+        Density.Compact -> 5
+        Density.Normal -> 4
+        Density.Large -> 3
+    }
+    // The grid shows one folder at a time, so nothing is expanded in it.
+    val rows by remember(path, grid) {
+        derivedStateOf { flattenTree(path, model.children, if (grid) emptySet() else model.expanded, model.showHidden) }
     }
     val state = remember(key) {
         val saved = model.scrolls[key]
@@ -134,26 +142,44 @@ fun FolderPage(model: AppModel, key: String, path: String, frame: Frame, show: (
     }
     SideEffect { frame.header.actions = actions }
 
+    fun dimmed(entry: Entry) = if (entry.isDirectory || model.picker?.accepts?.invoke(entry.path) != false) 1f else .4f
+    fun tap(entry: Entry) {
+        if (model.isSelecting) model.select(entry.path) else model.openEntry(entry, context)
+    }
+    fun hold(entry: Entry) {
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        if (model.picker?.multiple != false) model.select(entry.path)
+    }
+
     ListPage(model.titleOfPath(path), frame, state) {
-        items(rows.size, key = { rows[it].entry.path }, contentType = { "file" }) { index ->
-            val row = rows[index]
-            val entry = row.entry
-            FileRow(
-                row = row,
-                selected = entry.path in model.selection,
-                first = index == 0,
-                last = index == rows.lastIndex,
-                onClick = {
-                    if (model.isSelecting) model.select(entry.path) else model.openEntry(entry, context)
-                },
-                onLongClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    if (model.picker?.multiple != false) model.select(entry.path)
-                },
-                onToggle = { model.toggle(entry.path) },
-                modifier = Modifier.animateItem()
-                    .alpha(if (entry.isDirectory || model.picker?.accepts?.invoke(entry.path) != false) 1f else .4f),
-            )
+        if (grid) {
+            val lines = rows.chunked(columns)
+            items(lines.size, key = { lines[it][0].entry.path }, contentType = { "tiles" }) { index ->
+                Tiles(
+                    lines[index].map { it.entry },
+                    columns,
+                    model.selection,
+                    ::dimmed,
+                    ::tap,
+                    ::hold,
+                    Modifier.card(index == 0, index == lines.lastIndex, GlasmioTheme.colors.elevatedBackground),
+                )
+            }
+        } else {
+            items(rows.size, key = { rows[it].entry.path }, contentType = { "file" }) { index ->
+                val row = rows[index]
+                val entry = row.entry
+                FileRow(
+                    row = row,
+                    selected = entry.path in model.selection,
+                    first = index == 0,
+                    last = index == rows.lastIndex,
+                    onClick = { tap(entry) },
+                    onLongClick = { hold(entry) },
+                    onToggle = { model.toggle(entry.path) },
+                    modifier = Modifier.animateItem().alpha(dimmed(entry)),
+                )
+            }
         }
         if (rows.isEmpty() && path in model.children) {
             item("empty") {
@@ -184,7 +210,7 @@ fun FolderPage(model: AppModel, key: String, path: String, frame: Frame, show: (
     GlasmioMenu(
         expanded = more,
         onExpandedChange = { more = it },
-        itemCount = sortTitles.size + 3,
+        itemCount = sortTitles.size + if (archive) 4 else 5,
         menuAnchorState = moreAnchor,
         expandFromAnchor = Alignment.End,
         anchor = {},
@@ -205,7 +231,14 @@ fun FolderPage(model: AppModel, key: String, path: String, frame: Frame, show: (
             )
         } else {
             GlasmioMenuItem("Консоль здесь", { close(); model.openConsole(path) }, systemName = "terminal", backdrop = backdrop)
+            GlasmioMenuItem(
+                "В избранном",
+                { close(); model.toggleFavorite(path) },
+                checked = path in model.favorites,
+                backdrop = backdrop,
+            )
         }
+        GlasmioMenuItem("Сеткой", { close(); model.chooseLook(model.look.copy(grid = !grid)) }, checked = grid, backdrop = backdrop)
         GlasmioMenuItem("Скрытые файлы", { close(); model.chooseHidden(!model.showHidden) }, checked = model.showHidden, backdrop = backdrop)
         for ((sort, title) in sortTitles) {
             GlasmioMenuItem(title, { close(); model.chooseSort(sort) }, checked = model.sort == sort, backdrop = backdrop)

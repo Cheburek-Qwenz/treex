@@ -1,0 +1,69 @@
+package com.qwenz.treex
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.SharedPreferences
+import android.content.pm.PackageManager
+import androidx.compose.ui.graphics.Color
+
+enum class Density(val title: String) { Compact("Плотный"), Normal("Обычный"), Large("Крупный") }
+
+/** Everything about how Treex looks beyond theme and accent. */
+data class Look(
+    val hue: Float = 330f,
+    val black: Boolean = false,
+    /** When the background picture was chosen; 0 means none. */
+    val wallpaper: Long = 0,
+    val dim: Float = .35f,
+    val grid: Boolean = false,
+    val density: Density = Density.Normal,
+    val colorfulFolders: Boolean = false,
+    val treeLines: Boolean = true,
+) {
+    fun save(preferences: SharedPreferences) {
+        preferences.edit()
+            .putFloat("hue", hue).putBoolean("black", black).putLong("wallpaper", wallpaper).putFloat("dim", dim)
+            .putBoolean("grid", grid).putInt("density", density.ordinal)
+            .putBoolean("colorful", colorfulFolders).putBoolean("lines", treeLines)
+            .apply()
+    }
+
+    companion object {
+        fun load(preferences: SharedPreferences) = Look(
+            preferences.getFloat("hue", 330f),
+            preferences.getBoolean("black", false),
+            preferences.getLong("wallpaper", 0),
+            preferences.getFloat("dim", .35f),
+            preferences.getBoolean("grid", false),
+            Density.entries.getOrElse(preferences.getInt("density", 1)) { Density.Normal },
+            preferences.getBoolean("colorful", false),
+            preferences.getBoolean("lines", true),
+        )
+    }
+}
+
+fun accentColor(accent: Accent, hue: Float, dark: Boolean): Color =
+    if (accent == Accent.Custom) Color.hsv(hue.coerceIn(0f, 359f), if (dark) .65f else .82f, if (dark) 1f else .82f)
+    else Color(if (dark) accent.dark else accent.light)
+
+/** The launcher icons are aliases of the main activity; exactly one is enabled. */
+enum class AppIcon(val title: String, val alias: String, val color: Long) {
+    Forest("Лес", "IconForest", 0xFF1C7554),
+    Night("Ночь", "IconNight", 0xFF1B1F3B),
+    Sunset("Закат", "IconSunset", 0xFFD9572B);
+
+    private fun component(context: Context) = ComponentName(context, "com.qwenz.treex.$alias")
+
+    fun apply(context: Context) {
+        val manager = context.packageManager
+        // Enable the new one first, so there is never a moment without an icon.
+        manager.setComponentEnabledSetting(
+            component(context), PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP,
+        )
+        entries.filter { it != this }.forEach {
+            manager.setComponentEnabledSetting(
+                it.component(context), PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP,
+            )
+        }
+    }
+}

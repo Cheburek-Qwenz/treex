@@ -317,7 +317,7 @@ def file_operations(base):
     hold("copy.txt")
     tap("Удалить")
     shot("12-delete")
-    tap("Удалить", last=True)
+    tap("В корзину")
     expect(f"{base}/copy.txt", present=False)
     tap("Создать")
     tap("Новая папка")
@@ -382,6 +382,7 @@ def main():
     shot("03-tree")
     hold("заметки.txt")
     shot("04-selection")
+    tap("Ещё действия")
     tap("Свойства")
     shot("05-info")
     tap("Готово", last=True)
@@ -425,10 +426,11 @@ def main():
     shell("input tap 270 2330")  # tapping the selected tab again returns to its first page
     shot("17c-reselect")
     for _ in range(4):
-        if on_screen("Консоль"):
+        if on_screen("Что занимает место"):
             break
         shell("input keyevent BACK")
         time.sleep(2)
+    scroll_to("Консоль")
     tap("Консоль")
     tap("Команда")
     type_text("ls%s/sdcard/Demo")
@@ -437,6 +439,7 @@ def main():
     for _ in range(2):
         shell("input keyevent BACK")
         time.sleep(2)
+    scroll_to("Корень системы")
     tap("Корень системы")
     time.sleep(6)
     shot("19-no-root")
@@ -459,6 +462,167 @@ def main():
     step("system-window", system_window)
     shell("dd if=/dev/zero of=/sdcard/00Tools/big.bin bs=1048576 count=700")
     step("background-copy", lambda: (open_tools_fresh(), background_copy()))
+    step("usage-map", usage_map)
+    step("restore", restore_from_bin)
+    step("zip", pack_zip)
+    step("checksums", checksums)
+    step("rename-many", rename_many)
+    step("duplicates", remove_duplicates)
+    step("apps", save_apk)
+    step("look", look_page)
+    step("customised", customised)
+
+
+def scroll_to(label):
+    """Brings a row above the bottom bar."""
+    for _ in range(9):
+        for node in nodes():
+            if label in (node.get("text"), node.get("content-desc")):
+                y = int(re.findall(r"\d+", node.get("bounds"))[1])
+                if y < 1900:
+                    return
+        shell("input swipe 540 1600 540 900 600")
+        time.sleep(2)
+    raise LookupError(label)
+
+
+def fresh(entry=None):
+    shell(f"am force-stop {PACKAGE}")
+    launch()
+    if entry:
+        scroll_to(entry)
+        tap(entry)
+
+
+def usage_map():
+    fresh("Что занимает место")
+    find("Пересчитать")
+    time.sleep(5)
+    shot("32-usage")
+    scroll_to("00Tools")
+    tap("00Tools", last=True)
+    time.sleep(3)
+    shot("33-usage-folder")
+    find("Пересчитать")
+
+
+def restore_from_bin():
+    fresh("Корзина")
+    find("copy.txt")
+    shot("34-bin")
+    tap("copy.txt")
+    tap("Восстановить")
+    expect("/sdcard/Demo/copy.txt")
+
+
+def pack_zip():
+    open_tools_fresh()
+    hold("note.txt")
+    tap("Ещё действия")
+    shot("35-actions")
+    tap("Сжать в ZIP")
+    tap("Сжать")
+    expect("/sdcard/00Tools/note.zip")
+    listing = shell("unzip -l /sdcard/00Tools/note.zip")
+    assert "note.txt" in listing, listing
+
+
+def rename_many():
+    open_tools_fresh()
+    hold("photo.png")
+    tap("second.png")
+    tap("Имя")
+    shot("36-rename-many")
+    tap("Готово", last=True)
+    expect("/sdcard/00Tools/photo 1.png")
+    expect("/sdcard/00Tools/second 2.png")
+    expect("/sdcard/00Tools/photo.png", present=False)
+
+
+def checksums():
+    open_tools_fresh()
+    hold("doc.pdf")
+    tap("Ещё действия")
+    tap("Свойства")
+    tap("Суммы")
+    find("Копировать")
+    shot("37-checksums")
+    expected = shell("sha256sum /sdcard/00Tools/doc.pdf").split()[0]
+    assert any(expected in (n.get("text") or "") for n in nodes()), "SHA-256 differs or is not shown"
+
+
+def remove_duplicates():
+    shell("mkdir -p /sdcard/00Dup")
+    shell("dd if=/dev/urandom of=/sdcard/00Dup/a.bin bs=1048576 count=9")
+    shell("cp /sdcard/00Dup/a.bin /sdcard/00Dup/b.bin")
+    shell("cp /sdcard/00Dup/a.bin /sdcard/00Dup/c.bin")
+    fresh("Дубликаты")
+    find("Отметить лишние")
+    tap("Отметить лишние")
+    shot("38-duplicates")
+    tap_starting("Удалить отмеченные")
+    tap("В корзину")
+    time.sleep(3)
+    left = shell("ls /sdcard/00Dup").split()
+    assert len(left) == 1, left
+
+
+def save_apk():
+    fresh("Приложения")
+    find("Treex", last=True)
+    shot("39-apps")
+    scroll_to("Treex")
+    tap("Treex", last=True)
+    shot("40-app")
+    tap("Сохранить APK в Загрузки")
+    expect("/sdcard/Download/Treex 0.4.0.apk")
+
+
+def look_page():
+    fresh("Настройки")
+    scroll_to("Оформление")
+    tap("Оформление")
+    shot("41-look")
+    tap("Свой")
+    find("Оттенок")
+    shot("42-own-color")
+    scroll_to("Сетка")
+    tap("Сетка")
+    shot("43-look-list")
+    scroll_to("Ночь")
+    shot("44-look-icons")
+    tap("Ночь")
+    time.sleep(3)
+    resolved = shell("cmd package resolve-activity --brief -a android.intent.action.MAIN "
+                     f"-c android.intent.category.LAUNCHER {PACKAGE}")
+    assert "IconNight" in resolved, resolved
+
+
+def customised():
+    """Every option at once: wallpaper, own colour, black theme, grid, favourites."""
+    shell(f"am force-stop {PACKAGE}")
+    owner = shell(f"stat -c %u /data/data/{PACKAGE}").strip()
+    pathlib.Path("wall.png").write_bytes(png(1080, 2200))
+    adb("push", "wall.png", "/sdcard/wall.png")
+    home = f"/data/data/{PACKAGE}"
+    xml = ('<map><boolean name="glass" value="false" /><int name="appearance" value="2" />'
+           '<int name="accent" value="7" /><float name="hue" value="28.0" /><boolean name="black" value="true" />'
+           '<long name="wallpaper" value="1" /><float name="dim" value="0.55" /><boolean name="colorful" value="true" />'
+           '<string name="favorites">/storage/emulated/0/Demo</string></map>')
+    pathlib.Path("treex.xml").write_text(xml)
+    adb("push", "treex.xml", "/sdcard/treex.xml")
+    shell(f"mkdir -p {home}/files {home}/shared_prefs && cp /sdcard/treex.xml {home}/shared_prefs/treex.xml "
+          f"&& cp /sdcard/wall.png {home}/files/wallpaper && chown -R {owner}:{owner} {home}/files {home}/shared_prefs "
+          f"&& restorecon -R {home}")
+    launch()
+    shot("45-custom-home")
+    tap_starting("Свободно")
+    tap("Demo")
+    tap("Развернуть Проекты")
+    shot("46-custom-tree")
+    tap("Ещё")
+    tap("Сеткой")
+    shot("47-custom-grid")
 
 
 def open_tools_fresh():
