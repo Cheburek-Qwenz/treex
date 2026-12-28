@@ -182,6 +182,7 @@ def step(name, action):
     except Exception as error:
         problems.append(name)
         print("FAILED:", name, repr(error))
+        state(name)
         shot(f"zz-{name}")
 
 
@@ -328,8 +329,19 @@ def file_operations(base):
     shot("13-created")
 
 
+def state(title):
+    """What Android thinks is on screen, and what happened to the app lately."""
+    print(f"--- {title}")
+    print(shell("dumpsys activity activities | grep -E 'ResumedActivity' ; dumpsys window | grep mCurrentFocus; "
+                f"pidof {PACKAGE}", check=False))
+    log = adb("logcat", "-d", "-t", "4000").decode(errors="replace").splitlines()
+    wanted = [line for line in log if "treex" in line and re.search(
+        r"ANR|Killing|Force |am_kill|died|START u0|Displayed|FATAL|not responding|crash", line)]
+    print("\n".join(line[:240] for line in wanted[-25:]))
+
+
 def launch():
-    shell(f"am start -W -n {PACKAGE}/.MainActivity")
+    print(shell(f"am start -W -n {PACKAGE}/.MainActivity 2>&1", check=False).strip().replace("\n", " | "))
     time.sleep(8)
 
 
