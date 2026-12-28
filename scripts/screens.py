@@ -365,6 +365,11 @@ def prepare():
     adb("logcat", "-c")
     launch()
     set_glass(False)
+    # The software GPU needs time after the first start, or the next one is killed as frozen.
+    shell("input keyevent HOME")
+    time.sleep(60)
+    launch()
+    time.sleep(30)
 
 
 def only(names):
