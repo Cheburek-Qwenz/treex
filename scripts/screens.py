@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Install the release APK on an emulator, walk the main screens and save screenshots."""
+import os
 import pathlib
 import re
 import struct
@@ -341,6 +342,29 @@ def set_glass(enabled):
     shell(f"mkdir -p {folder} && echo '{xml}' > {folder}/treex.xml && chown -R {owner}:{owner} {folder} && restorecon -R {folder}")
 
 
+def prepare():
+    adb("install", "-r", "Treex.apk")
+    shell(f"appops set {PACKAGE} MANAGE_EXTERNAL_STORAGE allow")
+    shell(f"pm grant {PACKAGE} android.permission.POST_NOTIFICATIONS")
+    shell("settings put global hide_error_dialogs 1")
+    time.sleep(90)
+    adb("root", check=False)
+    adb("wait-for-device")
+    adb("logcat", "-c")
+    launch()
+    set_glass(False)
+
+
+def only(names):
+    """A short run of chosen steps, for fixing one screen without the whole walk."""
+    prepare()
+    shell("mkdir -p /sdcard/00Tools /sdcard/Demo")
+    shell("dd if=/dev/urandom of=/sdcard/00Tools/big.bin bs=1048576 count=60")
+    shell("dd if=/dev/urandom of=/sdcard/Demo/clip.mp4 bs=1048576 count=25")
+    for name in names:
+        step(name, globals()[name])
+
+
 def main():
     adb("install", "-r", "Treex.apk")
     base = "/sdcard/Demo"
@@ -475,20 +499,24 @@ def main():
 
 def scroll_to(label):
     """Brings a row above the bottom bar."""
-    for _ in range(9):
+    for _ in range(14):
         for node in nodes():
             if label in (node.get("text"), node.get("content-desc")):
                 y = int(re.findall(r"\d+", node.get("bounds"))[1])
-                if y < 1900:
+                if y < 2000:
                     return
-        shell("input swipe 540 1600 540 900 600")
+        # A slow drag: a fling would carry the row past the top of the screen.
+        shell("input swipe 540 1500 540 1100 1500")
         time.sleep(2)
     raise LookupError(label)
 
 
 def fresh(entry=None):
-    shell(f"am force-stop {PACKAGE}")
-    launch()
+    for _ in range(3):
+        shell(f"am force-stop {PACKAGE}")
+        launch()
+        if on_screen("Обзор"):
+            break
     if entry:
         scroll_to(entry)
         tap(entry)
@@ -579,7 +607,8 @@ def save_apk():
 
 
 def look_page():
-    fresh("Настройки")
+    fresh()
+    tap("Настройки")
     scroll_to("Оформление")
     tap("Оформление")
     shot("41-look")
@@ -632,7 +661,8 @@ def open_tools_fresh():
     tap("00Tools")
 
 try:
-    main()
+    chosen = os.environ.get("SCREENS_ONLY", "").split()
+    only(chosen) if chosen else main()
 except Exception as error:  # keep whatever was captured and the reason
     print("FAILED:", repr(error))
     shot("zz-failure")

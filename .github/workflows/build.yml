@@ -3,6 +3,10 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      only:
+        description: 'Emulator steps to run instead of the whole walk (function names from screens.py)'
+        default: ''
 permissions:
   contents: write
 concurrency:
@@ -39,6 +43,8 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          SCREENS_ONLY: ${{ inputs.only }}
         with:
           api-level: 34
           target: google_apis

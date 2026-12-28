@@ -16,7 +16,9 @@ object Duplicates {
             checkActive()
             report(folder.name)
             for (file in folder.listFiles().orEmpty()) {
-                if (Files.isSymbolicLink(file.toPath()) || file.name == Trash.FOLDER) continue
+                if (Files.isSymbolicLink(file.toPath())) continue
+                // Hidden files and "Android" belong to apps: their copies are not the user's to remove.
+                if (file.name.startsWith(".") || (folder == root && file.name == "Android")) continue
                 if (file.isDirectory) walk(file)
                 else if (file.length() > 0) bySize.getOrPut(file.length()) { ArrayList() }.add(file)
             }

@@ -77,6 +77,13 @@ class ToolsTest {
         assertEquals(listOf("one", "two"), found[0].files.map { it.name })
     }
 
+    @Test fun leavesAppFilesOutOfDuplicates() {
+        file("own/.hidden", "same")
+        file("own/Android/data", "same")
+        file("own/visible", "same")
+        assertTrue(Duplicates.find(File(temp.root, "own")).isEmpty())
+    }
+
     @Test fun checksumsMatchKnownValues() {
         assertEquals(listOf("900150983cd24fb0d6963f7d28e17f72"), digests(file("abc", "abc"), listOf("MD5")))
     }
