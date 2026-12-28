@@ -2,6 +2,7 @@ name: Build
 on:
   push:
     branches: [main]
+    paths-ignore: ['**.md', 'docs/**', LICENSE]
   workflow_dispatch:
     inputs:
       only:
@@ -27,9 +28,18 @@ jobs:
           packages: platform-tools
       - uses: gradle/actions/setup-gradle@v4
       - run: sdkmanager 'platforms;android-37.1'
+      - name: Signing key
+        env:
+          KEY: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEY" ]; then
+            echo "$KEY" | base64 -d > "$RUNNER_TEMP/signing.keystore"
+            echo "SIGNING_KEYSTORE=$RUNNER_TEMP/signing.keystore" >> "$GITHUB_ENV"
+          fi
       - run: ./gradlew testDebugUnitTest assembleRelease --console=plain
       - run: cp app/build/outputs/apk/release/app-release.apk Treex.apk
       - name: Publish the latest APK
+        if: env.SIGNING_KEYSTORE != '' || hashFiles('debug.keystore') != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

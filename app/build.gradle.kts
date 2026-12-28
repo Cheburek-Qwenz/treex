@@ -17,9 +17,13 @@ android {
         versionCode = 4
         versionName = "0.4.0"
     }
+    // A stable key lets a new build install over the old one. CI passes it in from a secret;
+    // without one, Android's own temporary debug key is used.
+    val keystore = System.getenv("SIGNING_KEYSTORE")?.let(::file)?.takeIf { it.isFile }
+        ?: rootProject.file("debug.keystore").takeIf { it.isFile }
     signingConfigs {
-        getByName("debug") {
-            storeFile = rootProject.file("debug.keystore")
+        if (keystore != null) getByName("debug") {
+            storeFile = keystore
             storePassword = "android"
             keyAlias = "androiddebugkey"
             keyPassword = "android"
