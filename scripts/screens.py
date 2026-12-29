@@ -406,11 +406,11 @@ def main():
     shell("rm -f /data/anr/*", check=False)
     adb("logcat", "-c")
     root_server()
-    launch()
-    wait_out_the_software_gpu()
-    shot("00-glass")
+    # Glass is off from the first start: on the software GPU it can take the emulator down.
     set_glass(False)
     shell("settings put global hide_error_dialogs 1")
+    launch()
+    time.sleep(20)
     shell("input keyevent HOME")
     time.sleep(20)
     launch()
@@ -520,7 +520,10 @@ def main():
     step("customised", customised)
     step("install", install_bundle)
     step("pm-commands", pm_commands)
-    # Last, because glass on the software GPU can take the whole emulator down.
+
+
+def glass_shots():
+    """Run after the logs are saved: the emulator may not survive this."""
     shell("cmd uimode night yes")
     set_glass(True)
     shell("settings put global hide_error_dialogs 0")
@@ -884,4 +887,9 @@ blocks = re.findall(r'Cmd line: com\.qwenz\.treex.*?("main" .*?)\n\n', traces, r
 (OUT / "anr.txt").write_text("\n\n".join(blocks))
 print("\n\n".join(blocks[:2]))
 (OUT / "gfx.txt").write_text(shell(f"dumpsys gfxinfo {PACKAGE}", check=False)[:4000])
+if not os.environ.get("SCREENS_ONLY", "").split():
+    try:
+        glass_shots()
+    except Exception as error:
+        print("glass screens skipped:", repr(error))
 sys.exit(1 if failed or f"Process: {PACKAGE}" in crash else 0)
