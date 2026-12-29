@@ -23,7 +23,7 @@ object Installer {
             val sizes = names.toMap()
             val main = chosen.firstOrNull { it.endsWith("base.apk") || it.endsWith("base-master.apk") }
                 ?: chosen.filterNot { it.substringAfterLast('/').let { own -> own.startsWith("config.") || own.startsWith("split_") } }
-                    .maxByOrNull { sizes[it] ?: 0 }
+                    .maxByOrNull { sizes[it] ?: 0L }
                 ?: return@runCatching null
             File(folder, "base.apk").also { Apks.extract(source, main, it) {} }
         }

@@ -161,7 +161,7 @@ fun objects(count: Int): String {
 @Composable
 private fun folderDetail(entry: Entry, showHidden: Boolean, counting: Boolean): String {
     val key = "${entry.path}:${entry.modified}"
-    val count by produceState(counts.get(key), key, counting) {
+    val count by produceState<Pair<Int, Int>?>(counts.get(key), key, counting) {
         if (value == null && counting && !Zip.isInside(entry.path)) {
             value = withContext(Dispatchers.IO) {
                 File(entry.path).list()?.let { names -> names.count { !it.startsWith(".") } to names.size }
