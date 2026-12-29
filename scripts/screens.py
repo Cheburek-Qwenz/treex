@@ -363,8 +363,8 @@ def prepare():
     adb("root", check=False)
     adb("wait-for-device")
     adb("logcat", "-c")
+    set_glass(False)  # before the first start: glass can take the software GPU down
     launch()
-    set_glass(False)
     # The software GPU needs time after the first start, or the next one is killed as frozen.
     shell("input keyevent HOME")
     time.sleep(60)
