@@ -378,6 +378,7 @@ def only(names):
     shell("mkdir -p /sdcard/00Tools /sdcard/Demo")
     shell("dd if=/dev/urandom of=/sdcard/00Tools/big.bin bs=1048576 count=60")
     shell("dd if=/dev/urandom of=/sdcard/Demo/clip.mp4 bs=1048576 count=25")
+    make_tool_files()
     for name in names:
         step(name, globals()[name])
 
@@ -489,11 +490,6 @@ def main():
     shell("cmd uimode night yes")
     time.sleep(4)
     shot("20-dark")
-    set_glass(True)
-    shell("settings put global hide_error_dialogs 0")
-    launch()
-    wait_out_the_software_gpu()
-    shot("21-glass-dark")
 
     # Checks that leave the app: run last so they cannot disturb the walk above.
     shell("settings put global hide_error_dialogs 1")
@@ -517,6 +513,13 @@ def main():
     step("customised", customised)
     step("install", install_bundle)
     step("pm-commands", pm_commands)
+    # Last, because glass on the software GPU can take the whole emulator down.
+    shell("cmd uimode night yes")
+    set_glass(True)
+    shell("settings put global hide_error_dialogs 0")
+    launch()
+    wait_out_the_software_gpu()
+    shot("21-glass-dark")
 
 
 def scroll_to(label):
