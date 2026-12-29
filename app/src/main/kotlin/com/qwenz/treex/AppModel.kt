@@ -252,7 +252,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun leave() {
-        selection = emptySet()
+        clearSelection()
     }
 
     // Places

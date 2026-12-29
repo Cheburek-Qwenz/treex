@@ -768,20 +768,36 @@ def pm_commands():
 
 
 def drag_select():
-    """Hold a row and slide down: everything in between is selected."""
+    """Hold an item and slide: everything in between is selected, in a list and in a grid."""
+    shell("mkdir -p /sdcard/00Drag/aaa /sdcard/00Drag/bbb /sdcard/00Drag/ccc")
+
+    def slide():
+        x1, y1 = find("aaa")
+        x2, y2 = find("ccc")
+        shell(f"input motionevent DOWN {x1} {y1}")
+        time.sleep(1)
+        for i in range(1, 9):
+            shell(f"input motionevent MOVE {x1 + (x2 - x1) * i // 8} {y1 + (y2 - y1) * i // 8}")
+        shell(f"input motionevent UP {x2} {y2}")
+        find("Выбрано: 3")
+
     fresh()
     tap_starting("Свободно")
-    tap("Demo")
-    x, first = find("Загрузки")
-    _, last = find("Фото")
-    shell(f"input motionevent DOWN {x} {first}")
-    time.sleep(1)
-    for step_y in range(first, last + 1, 40):
-        shell(f"input motionevent MOVE {x} {step_y}")
-    shell(f"input motionevent MOVE {x} {last}")
-    shell(f"input motionevent UP {x} {last}")
-    find("Выбрано: 3")
+    tap("00Drag")
+    slide()
     shot("54-drag-select")
+    tap("Отменить выбор")
+    time.sleep(2)
+    tap("Ещё")
+    tap("Вид")
+    tap("Сетка" if not is_grid() else "Список")
+    back()
+    slide()
+    shot("54b-drag-select-grid")
+
+
+def is_grid():
+    return "grid\" value=\"true" in shell(f"cat /data/data/{PACKAGE}/shared_prefs/treex.xml")
 
 
 def clear_field(length):
