@@ -1,6 +1,10 @@
 package com.qwenz.treex.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -24,6 +28,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.qwenz.treex.AppModel
 import com.qwenz.treex.Density
+import com.qwenz.treex.fs.Apks
 import com.qwenz.treex.fs.Entry
 import com.qwenz.treex.fs.Kind
 import com.qwenz.treex.fs.Sort
@@ -56,7 +61,8 @@ fun AppModel.openEntry(entry: Entry, context: android.content.Context) {
     when {
         entry.isDirectory -> openFolder(entry.path)
         picker != null -> pick(listOf(entry.path))
-        // An APK is normally installed; it opens as a folder from a long press.
+        // An APK is installed; "Ещё" or the install window open it as a folder.
+        Apks.isInstallable(entry.name) && !inside -> materialize(entry.path) { installRequest = it.path }
         extension in setOf("zip", "jar", "aar") && !inside && File(entry.path).canRead() -> openFolder(Zip.root(entry.path))
         view != null -> {
             // The neighbours to swipe through, in the order on screen.
@@ -119,14 +125,16 @@ fun FolderPage(model: AppModel, key: String, path: String, frame: Frame, show: (
     val createAnchor = rememberGlasmioMenuAnchorState()
     val moreAnchor = rememberGlasmioMenuAnchorState()
     val selecting = model.isSelecting && model.currentKey == key
+    val closing = remember {
+        GlasmioHeaderAction("close", "xmark", "Отменить выбор", { model.clearSelection() }) {
+            SfIcon("xmark", null)
+        }
+    }
     val actions = remember(selecting, archive, createAnchor, moreAnchor) {
         if (selecting) {
             listOf(
-                GlasmioHeaderAction("all", "checkmark.circle", "Выбрать всё", { model.selectAll() }) {
-                    SfIcon("checkmark.circle", null)
-                },
-                GlasmioHeaderAction("done", "checkmark", "Готово", { model.clearSelection() }) {
-                    SfIcon("checkmark", null)
+                GlasmioHeaderAction("all", "all", "Выбрать всё", { model.selectAll() }) {
+                    Text("Все", Modifier.padding(horizontal = 6.dp), style = GlasmioTheme.textStyles.body, color = GlasmioTheme.colors.content)
                 },
             )
         } else {
@@ -140,7 +148,12 @@ fun FolderPage(model: AppModel, key: String, path: String, frame: Frame, show: (
             )
         }
     }
-    SideEffect { frame.header.actions = actions }
+    val counted = if (selecting) "Выбрано: ${model.selection.size}" else null
+    SideEffect {
+        frame.header.actions = actions
+        frame.header.title = counted
+        frame.header.closing = closing.takeIf { selecting }
+    }
 
     fun dimmed(entry: Entry) = if (entry.isDirectory || model.picker?.accepts?.invoke(entry.path) != false) 1f else .4f
     fun tap(entry: Entry) {
@@ -151,7 +164,8 @@ fun FolderPage(model: AppModel, key: String, path: String, frame: Frame, show: (
         if (model.picker?.multiple != false) model.select(entry.path)
     }
 
-    ListPage(model.titleOfPath(path), frame, state) {
+    ListPage(counted ?: model.titleOfPath(path), frame, state) {
+        item("crumbs") { Crumbs(model.crumbs(path), model::goTo) }
         if (grid) {
             val lines = rows.chunked(columns)
             items(lines.size, key = { lines[it][0].entry.path }, contentType = { "tiles" }) { index ->
@@ -177,6 +191,7 @@ fun FolderPage(model: AppModel, key: String, path: String, frame: Frame, show: (
                     onClick = { tap(entry) },
                     onLongClick = { hold(entry) },
                     onToggle = { model.toggle(entry.path) },
+                    showHidden = model.showHidden,
                     modifier = (if (model.turbo) Modifier else Modifier.animateItem()).alpha(dimmed(entry)),
                 )
             }
@@ -210,7 +225,7 @@ fun FolderPage(model: AppModel, key: String, path: String, frame: Frame, show: (
     GlasmioMenu(
         expanded = more,
         onExpandedChange = { more = it },
-        itemCount = sortTitles.size + if (archive) 4 else 5,
+        itemCount = sortTitles.size + if (archive) 4 else 6,
         menuAnchorState = moreAnchor,
         expandFromAnchor = Alignment.End,
         anchor = {},
@@ -230,6 +245,7 @@ fun FolderPage(model: AppModel, key: String, path: String, frame: Frame, show: (
                 backdrop = backdrop,
             )
         } else {
+            GlasmioMenuItem("Перейти по пути", { close(); show(Dialog.GoTo(path)) }, systemName = "arrow.turn.down.right", backdrop = backdrop)
             GlasmioMenuItem("Консоль здесь", { close(); model.openConsole(path) }, systemName = "terminal", backdrop = backdrop)
             GlasmioMenuItem(
                 "В избранном",
@@ -242,6 +258,31 @@ fun FolderPage(model: AppModel, key: String, path: String, frame: Frame, show: (
         GlasmioMenuItem("Скрытые файлы", { close(); model.chooseHidden(!model.showHidden) }, checked = model.showHidden, backdrop = backdrop)
         for ((sort, title) in sortTitles) {
             GlasmioMenuItem(title, { close(); model.chooseSort(sort) }, checked = model.sort == sort, backdrop = backdrop)
+        }
+    }
+}
+
+/** Where this folder is; any step goes back there. */
+@Composable
+private fun Crumbs(steps: List<Pair<String, String>>, onOpen: (String) -> Unit) {
+    val colors = GlasmioTheme.colors
+    val scroll = rememberScrollState()
+    // The end of a long path is what matters.
+    LaunchedEffect(steps, scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(scroll).padding(bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        steps.forEachIndexed { index, (path, name) ->
+            val last = index == steps.lastIndex
+            if (index > 0) SfIcon("chevron.forward", null, tint = colors.tertiaryContent, size = 10.dp)
+            Text(
+                name,
+                Modifier.clickable(enabled = !last) { onOpen(path) }.padding(horizontal = 6.dp, vertical = 6.dp),
+                style = GlasmioTheme.textStyles.footnote,
+                color = if (last) colors.content else colors.accent,
+                maxLines = 1,
+            )
         }
     }
 }

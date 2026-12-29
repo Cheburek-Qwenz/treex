@@ -54,7 +54,6 @@ import io.github.neoruaa.glasmio.glass.GlasmioBackdropProvider
 import io.github.neoruaa.glasmio.glass.GlassSurface
 import io.github.neoruaa.glasmio.glass.rememberSharedGlassBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
-import io.github.neoruaa.glasmio.icons.SfIcon
 import io.github.neoruaa.glasmio.icons.SfSymbol
 import io.github.neoruaa.glasmio.scaffold.GlasmioAdaptiveNavigationDefaults
 import io.github.neoruaa.glasmio.scaffold.GlasmioFloatingSearch
@@ -75,12 +74,10 @@ import io.github.neoruaa.glasmio.scaffold.navigation.iosPredictivePopTransitionS
 import io.github.neoruaa.glasmio.scaffold.navigation.iosTransitionSpec
 import io.github.neoruaa.glasmio.scaffold.rememberGlasmioNavigationScrollState
 import io.github.neoruaa.glasmio.scaffold.rememberGlasmioSearchTransition
-import io.github.neoruaa.glasmio.ui.GlasmioBottomToolbar
 import io.github.neoruaa.glasmio.ui.GlasmioButton
 import io.github.neoruaa.glasmio.ui.GlasmioProgressView
 import io.github.neoruaa.glasmio.ui.GlasmioTabItem
 import kotlinx.coroutines.delay
-import java.io.File
 
 private const val SEARCH = "search"
 
@@ -153,9 +150,11 @@ fun TreexApp(model: AppModel) {
                     header = { entry ->
                         val key = entry as String
                         val state = header(key)
+                        val closing = state.closing
                         GlasmioHeaderSpec(
-                            title = model.titleOf(model.pageOf(key)),
-                            leading = if (key.split(':')[1] == "0") emptyList()
+                            title = state.title ?: model.titleOf(model.pageOf(key)),
+                            leading = if (closing != null) listOf(GlasmioHeaderGroup("selection", listOf(closing)))
+                            else if (key.split(':')[1] == "0") emptyList()
                             else listOf(GlasmioHeaderGroup("navigation", listOf(backAction(key)))),
                             trailing = if (state.actions.isEmpty()) emptyList()
                             else listOf(GlasmioHeaderGroup("primary", state.actions)),
@@ -280,69 +279,16 @@ fun TreexApp(model: AppModel) {
                             )
                         }
                     }
+                    LaunchedEffect(model.installRequest) {
+                        model.installRequest?.let {
+                            dialog = Dialog.Install(it)
+                            model.installRequest = null
+                        }
+                    }
                     Dialogs(model, dialog, { dialog = it }) { dialog = null }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun SelectionBar(model: AppModel, modifier: Modifier, show: (Dialog) -> Unit) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val folder = (model.currentPage as? Page.Folder)?.path ?: return
-    if (model.picker != null) {
-        GlasmioBottomToolbar(modifier) {
-            Row(Modifier.fillMaxWidth(), Arrangement.Center) {
-                GlasmioButton(onClick = { model.pick(model.selectedRoots()) }) {
-                    Text("Выбрать (${model.selection.size})", color = GlasmioTheme.colors.accent, style = GlasmioTheme.textStyles.headline)
-                }
-            }
-        }
-        return
-    }
-    val archive = com.qwenz.treex.fs.Zip.isInside(folder)
-    val count = model.selection.size
-    GlasmioBottomToolbar(modifier) {
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceAround, Alignment.CenterVertically) {
-            ToolbarAction("doc.on.doc", "Копировать", count > 0) { model.take(move = false) }
-            if (archive) {
-                ToolbarAction("arrow.up.bin", "Распаковать", count > 0) {
-                    val target = File(com.qwenz.treex.fs.Zip.archiveOf(folder)).parent ?: return@ToolbarAction
-                    model.extract(model.selectedRoots(), target)
-                }
-            } else {
-                ToolbarAction("scissors", "Вырезать", count > 0) { model.take(move = true) }
-                ToolbarAction("trash", "Удалить", count > 0, destructive = true) { show(Dialog.Delete(model.selectedRoots())) }
-                ToolbarAction("square.and.arrow.up", "Отправить", count > 0) {
-                    shareFiles(context, model.selectedRoots().map(::File)) { model.message = it }
-                }
-                ToolbarAction("pencil", "Имя", count > 0) {
-                    val roots = model.selectedRoots()
-                    show(if (roots.size == 1) Dialog.Rename(roots[0]) else Dialog.RenameMany(roots))
-                }
-                ToolbarAction("ellipsis.circle", "Ещё действия", count > 0) { show(Dialog.More(model.selectedRoots())) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ToolbarAction(
-    icon: String,
-    label: String,
-    enabled: Boolean,
-    destructive: Boolean = false,
-    onClick: () -> Unit,
-) {
-    val colors = GlasmioTheme.colors
-    val color = when {
-        !enabled -> colors.tertiaryContent
-        destructive -> colors.destructive
-        else -> colors.content
-    }
-    Box(Modifier.clickable(enabled = enabled, onClick = onClick).padding(horizontal = 10.dp, vertical = 14.dp)) {
-        SfIcon(icon, label, tint = color, size = 22.dp)
     }
 }
 

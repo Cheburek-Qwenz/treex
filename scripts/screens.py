@@ -423,12 +423,14 @@ def main():
     shot("03-tree")
     hold("заметки.txt")
     shot("04-selection")
-    tap("Ещё действия")
+    tap("Ещё")
+    find("Свойства")
+    shot("04b-actions-menu")
     tap("Свойства")
     shot("05-info")
     tap("Готово", last=True)
     time.sleep(2)
-    tap("Готово")
+    tap("Отменить выбор")
     tap("Ещё")
     find("Скрытые файлы")
     shot("06-more-menu")
@@ -513,6 +515,8 @@ def main():
     step("apps", save_apk)
     step("look", look_page)
     step("customised", customised)
+    step("install", install_bundle)
+    step("pm-commands", pm_commands)
 
 
 def scroll_to(label):
@@ -564,7 +568,8 @@ def restore_from_bin():
 def pack_zip():
     open_tools_fresh()
     hold("note.txt")
-    tap("Ещё действия")
+    tap("Ещё", last=True)
+    find("Свойства")
     shot("35-actions")
     tap("Сжать в ZIP")
     tap("Сжать")
@@ -588,7 +593,7 @@ def rename_many():
 def checksums():
     open_tools_fresh()
     hold("doc.pdf")
-    tap("Ещё действия")
+    tap("Ещё", last=True)
     tap("Свойства")
     tap("Суммы")
     find("Копировать")
@@ -621,7 +626,7 @@ def save_apk():
     tap("Treex", last=True)
     shot("40-app")
     tap("Сохранить APK в Загрузки")
-    expect("/sdcard/Download/Treex 0.5.0.apk")
+    expect("/sdcard/Download/Treex 0.6.0.apk")
 
 
 def look_page():
@@ -692,6 +697,44 @@ def big_files_and_speed():
     shot("51-optimized-folder")
     fresh()
     tap("Оптимизация")
+
+
+def updated():
+    return re.findall(r"lastUpdateTime=(.*)", shell(f"dumpsys package {PACKAGE}"))[0].strip()
+
+
+def install_bundle():
+    """Installs a split bundle through the app: first by the app itself, over itself."""
+    with zipfile.ZipFile("bundle.apks", "w") as archive:
+        archive.write("Treex.apk", "base.apk")
+    shell("mkdir -p /sdcard/00Tools")
+    adb("push", "bundle.apks", "/sdcard/00Tools/bundle.apks")
+    shell(f"appops set {PACKAGE} REQUEST_INSTALL_PACKAGES allow")
+    open_tools_fresh()
+    tap("bundle.apks")
+    find("Обновить")
+    find("Открыть как папку")
+    shot("52-install")
+    before = updated()
+    time.sleep(2)
+    tap("Обновить")
+    time.sleep(5)
+    shot("53-install-confirm")
+    tap("Update")
+    for _ in range(30):
+        time.sleep(2)
+        if updated() != before:
+            return
+    raise AssertionError("the app was not updated")
+
+
+def pm_commands():
+    """The commands of the root install, against the real package manager."""
+    shell("cp /sdcard/00Tools/bundle.apks /data/local/tmp/b.zip && cd /data/local/tmp && unzip -o b.zip base.apk")
+    size = shell("stat -c %s /data/local/tmp/base.apk").strip()
+    out = shell("cd /data/local/tmp && s=$(pm install-create -r) && i=${s##*\\[} && i=${i%%\\]*} && "
+                f"cat base.apk | pm install-write -S {size} $i part0.apk - && pm install-commit $i", check=False)
+    assert out.count("Success") >= 1, out
 
 
 def open_tools_fresh():

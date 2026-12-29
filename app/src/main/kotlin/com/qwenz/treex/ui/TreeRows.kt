@@ -1,6 +1,12 @@
 package com.qwenz.treex.ui
 
 import android.text.format.Formatter
+import android.util.LruCache
+import androidx.compose.runtime.produceState
+import com.qwenz.treex.fs.Zip
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -90,6 +96,7 @@ fun FileRow(
     first: Boolean,
     last: Boolean,
     modifier: Modifier = Modifier,
+    showHidden: Boolean = false,
 ) {
     val colors = GlasmioTheme.colors
     val look = LocalLook.current
@@ -127,12 +134,42 @@ fun FileRow(
         } else {
             Spacer(Modifier.width(Toggle))
         }
-        val detail = row.entry.isDirectory || look.density == Density.Compact
-        EntryBody(row.entry, selected, row.entry.name, if (detail) null else formatDate(row.entry.modified))
+        val detail = when {
+            look.density == Density.Compact -> null
+            !row.entry.isDirectory -> formatDate(row.entry.modified)
+            else -> folderDetail(row.entry, showHidden, counting = !look.lite)
+        }
+        EntryBody(row.entry, selected, row.entry.name, detail)
         if (row.entry.isDirectory) {
             SfIcon("chevron.forward", null, Modifier.padding(end = 14.dp), tint = colors.tertiaryContent, size = 13.dp)
         }
     }
+}
+
+/** Visible and all names inside a folder; reading them again only if the folder changed. */
+private val counts = LruCache<String, Pair<Int, Int>>(4000)
+
+fun objects(count: Int): String {
+    val word = when {
+        count % 10 == 1 && count % 100 != 11 -> "объект"
+        count % 10 in 2..4 && count % 100 !in 12..14 -> "объекта"
+        else -> "объектов"
+    }
+    return "$count $word"
+}
+
+@Composable
+private fun folderDetail(entry: Entry, showHidden: Boolean, counting: Boolean): String {
+    val key = "${entry.path}:${entry.modified}"
+    val count by produceState(counts.get(key), key, counting) {
+        if (value == null && counting && !Zip.isInside(entry.path)) {
+            value = withContext(Dispatchers.IO) {
+                File(entry.path).list()?.let { names -> names.count { !it.startsWith(".") } to names.size }
+            }?.also { counts.put(key, it) }
+        }
+    }
+    val inside = count?.let { objects(if (showHidden) it.second else it.first) }
+    return listOfNotNull(inside, formatDate(entry.modified).ifEmpty { null }).joinToString(", ")
 }
 
 @Composable

@@ -88,7 +88,7 @@ fun SettingsPage(model: AppModel, frame: Frame) {
         }
         item("about") {
             Group("О приложении") {
-                GlasmioListRow("Treex", detail = "0.5.0", showTopSeparator = false)
+                GlasmioListRow("Treex", detail = "0.6.0", showTopSeparator = false)
                 GlasmioListRow("Интерфейс", detail = "Glasmio 0.1.7")
             }
         }

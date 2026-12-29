@@ -45,7 +45,11 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.qwenz.treex.AppModel
+import com.qwenz.treex.RootState
 import com.qwenz.treex.fs.FileOps
+import com.qwenz.treex.fs.Zip
+import com.qwenz.treex.ops.ApkInfo
+import com.qwenz.treex.ops.Installer
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.ui.GlasmioAlertDialog
 import io.github.neoruaa.glasmio.ui.GlasmioAlertFieldGroup
@@ -57,7 +61,9 @@ sealed interface Dialog {
     data class Rename(val path: String) : Dialog
     data class Delete(val paths: List<String>) : Dialog
     data class Info(val paths: List<String>) : Dialog
-    data class More(val paths: List<String>) : Dialog
+    data class Install(val path: String) : Dialog
+    data class GoTo(val from: String) : Dialog
+    data class Mode(val path: String) : Dialog
     data class Compress(val paths: List<String>) : Dialog
     data class RenameMany(val paths: List<String>) : Dialog
     data class Extras(val paths: List<String>) : Dialog
@@ -91,20 +97,14 @@ fun Dialogs(model: AppModel, dialog: Dialog?, show: (Dialog) -> Unit, dismiss: (
 
             is Dialog.Extras -> DeleteDialog(model, visible, shown.paths, dismiss) { model.deleteExtras() }
 
-            is Dialog.More -> ActionsDialog(
-                visible,
-                if (shown.paths.size == 1) File(shown.paths[0]).name else "Объектов: ${shown.paths.size}",
-                null,
-                dismiss,
-                listOf(
-                    "Свойства" to { show(Dialog.Info(shown.paths)) },
-                    "Сжать в ZIP" to { show(Dialog.Compress(shown.paths)) },
-                    "Переключить избранное" to {
-                        shown.paths.filter { File(it).isDirectory }.forEach(model::toggleFavorite)
-                        model.clearSelection()
-                    },
-                ),
-            )
+            is Dialog.Install -> InstallDialog(model, visible, shown.path, dismiss)
+
+            is Dialog.GoTo -> FieldDialog(
+                visible, "Перейти по пути", shown.from, "Перейти", "/storage/emulated/0",
+                { it.startsWith("/") }, dismiss,
+            ) { model.openFolder(it.trimEnd('/').ifEmpty { "/" }) }
+
+            is Dialog.Mode -> ModeDialog(model, visible, shown.path, dismiss)
 
             is Dialog.Compress -> NameDialog(
                 visible,
@@ -173,6 +173,93 @@ private fun NameDialog(
                 onConfirm(value.text.trim())
             }
         }
+    }
+}
+
+/** One line of text that is checked before the button lights up. */
+@Composable
+private fun FieldDialog(
+    visible: Boolean,
+    title: String,
+    initial: String,
+    confirm: String,
+    hint: String,
+    valid: (String) -> Boolean,
+    dismiss: () -> Unit,
+    message: String? = null,
+    onConfirm: (String) -> Unit,
+) {
+    var value by remember(initial) { mutableStateOf(TextFieldValue(initial, TextRange(initial.length))) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    GlasmioAlertDialog(visible = visible, onDismissRequest = dismiss, title = title, message = message) {
+        GlasmioAlertFieldGroup {
+            GlasmioAlertTextField(value, { value = it }, placeholder = hint, modifier = Modifier.focusRequester(focus))
+        }
+        Buttons {
+            DialogButton("Отмена", onClick = dismiss)
+            DialogButton(confirm, primary = true, enabled = valid(value.text.trim())) {
+                dismiss()
+                onConfirm(value.text.trim())
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModeDialog(model: AppModel, visible: Boolean, path: String, dismiss: () -> Unit) {
+    val current by produceState("", path) { value = model.modeOf(path) }
+    FieldDialog(
+        visible, "Права доступа", current, "Применить", "755",
+        { it.matches(Regex("[0-7]{3,4}")) }, dismiss,
+        message = File(path).name + "\nТри цифры: владелец, группа, остальные. 4 читать, 2 менять, 1 запускать.",
+    ) {
+        model.clearSelection()
+        model.setMode(path, it)
+    }
+}
+
+@Composable
+private fun InstallDialog(model: AppModel, visible: Boolean, path: String, dismiss: () -> Unit) {
+    val context = LocalContext.current
+    val file = remember(path) { File(path) }
+    var loaded by remember { mutableStateOf(false) }
+    val info by produceState<ApkInfo?>(null, path) {
+        value = withContext(Dispatchers.IO) { Installer.info(context, file) }
+        loaded = true
+    }
+    val found = info
+    val message = when {
+        found != null -> buildList {
+            add(found.packageName)
+            add("Версия: ${found.version}")
+            found.installed?.let { add("Сейчас стоит: $it") }
+            add(Formatter.formatFileSize(context, file.length()))
+        }.joinToString("\n")
+        loaded -> "Не получилось прочитать, что внутри"
+        else -> "Читаю…"
+    }
+    val rooted = model.rootState is RootState.On
+    fun install(withRoot: Boolean) {
+        dismiss()
+        Installer.install(context, file, found!!.packageName, withRoot)
+    }
+    GlasmioAlertDialog(visible = visible, onDismissRequest = dismiss, title = found?.label ?: file.name, message = message) {
+        Buttons {
+            DialogButton(if (found?.installed != null) "Обновить" else "Установить", primary = true, enabled = found != null) {
+                install(false)
+            }
+        }
+        if (rooted) {
+            Buttons { DialogButton("Установить через root", enabled = found != null) { install(true) } }
+        }
+        Buttons {
+            DialogButton("Открыть как папку") {
+                dismiss()
+                model.openFolder(Zip.root(path))
+            }
+        }
+        Buttons { DialogButton("Отмена", onClick = dismiss) }
     }
 }
 

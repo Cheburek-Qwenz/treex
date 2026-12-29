@@ -107,6 +107,10 @@
             </intent-filter>
         </activity>
 
+        <receiver
+            android:name=".ops.InstallReceiver"
+            android:exported="false" />
+
         <service
             android:name=".ops.OpsService"
             android:exported="false"

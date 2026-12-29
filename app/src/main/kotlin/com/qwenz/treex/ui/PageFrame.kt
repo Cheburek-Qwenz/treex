@@ -43,6 +43,10 @@ class HeaderState {
     var collapse by mutableStateOf<State<Float>?>(null)
     var list by mutableStateOf<ScrollableState?>(null)
     var actions by mutableStateOf(emptyList<GlasmioHeaderAction>())
+
+    /** While files are selected: the header counts them and the back button becomes a cross. */
+    var title by mutableStateOf<String?>(null)
+    var closing by mutableStateOf<GlasmioHeaderAction?>(null)
     val scroll = GlasmioHeaderScrollState(collapseProgress = { collapse?.value ?: 0f })
 }
 

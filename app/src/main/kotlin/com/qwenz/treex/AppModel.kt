@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.qwenz.treex.fs.Apks
 import com.qwenz.treex.fs.Archive
 import com.qwenz.treex.fs.BatchRename
 import com.qwenz.treex.fs.Copies
@@ -616,6 +617,54 @@ class AppModel(application: Application) : AndroidViewModel(application) {
             }
             result = target
         }
+    }
+
+    /** An APK waiting for the install window. */
+    var installRequest by mutableStateOf<String?>(null)
+
+    /** Returns to a folder already on the stack, or opens it. */
+    fun goTo(path: String) {
+        val stack = stacks.getValue(tab)
+        val index = stack.indexOfLast { (pageOf(it) as? Page.Folder)?.path == path }
+        if (index >= 0) pop(index + 1) else openFolder(path)
+    }
+
+    /** "/a/b/c" as tappable steps, starting at the storage volume it is on. */
+    fun crumbs(path: String): List<Pair<String, String>> {
+        val real = if (Zip.isInside(path)) Zip.archiveOf(path) else path
+        val volume = places.firstOrNull { it.isVolume && (real == it.path || real.startsWith(it.path + "/")) }
+        val start = volume?.path ?: "/"
+        val steps = mutableListOf(start to (volume?.title ?: "Корень"))
+        var current = start.trimEnd('/')
+        for (name in real.removePrefix(start).split('/').filter { it.isNotEmpty() }) {
+            current = "$current/$name"
+            steps += current to name
+        }
+        if (Zip.isInside(path)) {
+            steps[steps.lastIndex] = Zip.root(real) to steps.last().second
+            var inner = Zip.root(real)
+            for (name in Zip.innerOf(path).split('/').filter { it.isNotEmpty() }) {
+                inner = Zip.child(inner, name)
+                steps += inner to name
+            }
+        }
+        return steps
+    }
+
+    fun setMode(path: String, mode: String) = run("Права доступа") { active, _ ->
+        val client = root ?: throw IOException("Нужен root")
+        val output = StringBuilder()
+        val (code, _) = client.exec("/", "chmod $mode ${Apks.quote(path)}", active) { output.append(it) }
+        if (code != 0) throw IOException(output.toString().trim().ifEmpty { "Не получилось сменить права" })
+    }
+
+    suspend fun modeOf(path: String): String = withContext(Dispatchers.IO) {
+        val client = root ?: return@withContext ""
+        runCatching {
+            val output = StringBuilder()
+            client.exec("/", "stat -c %a ${Apks.quote(path)}", { ensureActive() }) { output.append(it) }
+            output.toString().trim()
+        }.getOrDefault("")
     }
 
     fun cancelTask() = Hub.cancel()
