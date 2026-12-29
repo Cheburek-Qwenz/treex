@@ -58,6 +58,7 @@ fun ListPage(
     title: String,
     frame: Frame,
     state: LazyListState = rememberLazyListState(),
+    listModifier: Modifier = Modifier,
     content: LazyListScope.() -> Unit,
 ) {
     val header = frame.header
@@ -84,7 +85,7 @@ fun ListPage(
         LazyColumn(
             state = state,
             flingBehavior = rememberGlasmioFlingBehavior(),
-            modifier = Modifier.fillMaxSize().glasmioHorizontalEdgeToEdge().consumeWindowInsets(padding),
+            modifier = Modifier.fillMaxSize().glasmioHorizontalEdgeToEdge().consumeWindowInsets(padding).then(listModifier),
             contentPadding = glasmioHorizontalContentPadding(padding),
         ) {
             item("large-title") { LargeTitle(title, collapse) }

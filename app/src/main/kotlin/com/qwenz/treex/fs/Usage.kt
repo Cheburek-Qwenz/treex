@@ -1,5 +1,7 @@
 package com.qwenz.treex.fs
 
+import java.io.DataInputStream
+import java.io.DataOutputStream
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -76,13 +78,43 @@ fun measure(
     checkActive()
     val attributes = attributesOf(root)
     if (attributes?.isDirectory != true) return Node(root.name, root.path, attributes?.size() ?: 0, null)
-    val pool = ForkJoinPool(8)
+    val pool = ForkJoinPool(16)
     try {
         return pool.invoke(Walk(root, true))
     } finally {
         pool.shutdownNow()
     }
 }
+
+/** Keeps a finished map, so the next visit does not start from nothing. */
+fun saveUsage(node: Node, target: File) {
+    runCatching {
+        DataOutputStream(target.outputStream().buffered()).use { out ->
+            out.writeUTF(node.path)
+            fun write(node: Node) {
+                out.writeUTF(node.name)
+                out.writeLong(node.size)
+                out.writeInt(node.children?.size ?: -1)
+                node.children?.forEach(::write)
+            }
+            write(node)
+        }
+    }.onFailure { target.delete() }
+}
+
+fun loadUsage(source: File): Node? = runCatching {
+    DataInputStream(source.inputStream().buffered()).use { input ->
+        val root = input.readUTF()
+        fun read(path: String?): Node {
+            val name = input.readUTF()
+            val size = input.readLong()
+            val count = input.readInt()
+            val own = path?.let { "${it.trimEnd('/')}/$name" } ?: root
+            return Node(name, own, size, if (count < 0) null else List(count) { read(own) })
+        }
+        read(null)
+    }
+}.getOrNull()
 
 private fun attributesOf(file: File): BasicFileAttributes? = try {
     Files.readAttributes(file.toPath(), BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)

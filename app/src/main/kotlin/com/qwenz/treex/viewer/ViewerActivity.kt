@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import com.qwenz.treex.Accent
 import com.qwenz.treex.Appearance
 import com.qwenz.treex.Look
+import com.qwenz.treex.Surfaces
 import com.qwenz.treex.accentColor
 import com.qwenz.treex.fs.Entry
 import com.qwenz.treex.fs.Kind
@@ -76,7 +77,7 @@ open class ViewerActivity : ComponentActivity() {
         val preferences = getSharedPreferences("treex", 0)
         val appearance = Appearance.entries.getOrElse(preferences.getInt("appearance", 0)) { Appearance.System }
         val accent = Accent.entries.getOrElse(preferences.getInt("accent", 0)) { Accent.Blue }
-        val glass = preferences.getBoolean("glass", true) && !preferences.getBoolean("turbo", false)
+        val surfaces = Surfaces.load(preferences).optimized(preferences.getBoolean("turbo", false))
         val look = Look.load(preferences)
         val media = view == View.Image || view == View.Video
         setContent {
@@ -87,7 +88,7 @@ open class ViewerActivity : ComponentActivity() {
             }
             val style = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }
             enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
-            TreexTheme(dark, accentColor(accent, look.hue, dark), glass, look.copy(wallpaper = 0)) {
+            TreexTheme(dark, accentColor(accent, look.hue, dark), surfaces, look.copy(wallpaper = 0)) {
                 when (view) {
                     View.Image -> ImageViewer(this, siblings(item, view))
                     View.Video -> VideoViewer(this, item)

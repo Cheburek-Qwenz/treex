@@ -15,15 +15,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.qwenz.treex.AppModel
@@ -39,11 +38,8 @@ import com.qwenz.treex.viewer.View
 import com.qwenz.treex.viewer.viewOf
 import com.qwenz.treex.viewer.viewerIntent
 import io.github.neoruaa.glasmio.core.GlasmioTheme
-import io.github.neoruaa.glasmio.glass.rememberGlasmioMenuAnchorState
 import io.github.neoruaa.glasmio.icons.SfIcon
 import io.github.neoruaa.glasmio.scaffold.GlasmioHeaderAction
-import io.github.neoruaa.glasmio.ui.GlasmioMenu
-import io.github.neoruaa.glasmio.ui.GlasmioMenuItem
 import java.io.File
 
 val sortTitles = listOf(
@@ -96,7 +92,6 @@ private fun looksLikeText(entry: Entry): Boolean {
 @Composable
 fun FolderPage(model: AppModel, key: String, path: String, frame: Frame, show: (Dialog) -> Unit) {
     val context = LocalContext.current
-    val haptics = LocalHapticFeedback.current
     val archive = Zip.isInside(path)
     LaunchedEffect(path, model.revision) {
         model.load(path)
@@ -120,17 +115,14 @@ fun FolderPage(model: AppModel, key: String, path: String, frame: Frame, show: (
         onDispose { model.scrolls[key] = state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset }
     }
 
-    var creating by remember { mutableStateOf(false) }
-    var more by remember { mutableStateOf(false) }
-    val createAnchor = rememberGlasmioMenuAnchorState()
-    val moreAnchor = rememberGlasmioMenuAnchorState()
+    val menus = LocalMenus.current
     val selecting = model.isSelecting && model.currentKey == key
     val closing = remember {
         GlasmioHeaderAction("close", "xmark", "Отменить выбор", { model.clearSelection() }) {
             SfIcon("xmark", null)
         }
     }
-    val actions = remember(selecting, archive, createAnchor, moreAnchor) {
+    val actions = remember(selecting, archive, menus, show) {
         if (selecting) {
             listOf(
                 GlasmioHeaderAction("all", "all", "Выбрать всё", { model.selectAll() }) {
@@ -139,10 +131,17 @@ fun FolderPage(model: AppModel, key: String, path: String, frame: Frame, show: (
             )
         } else {
             listOfNotNull(
-                if (archive) null else GlasmioHeaderAction("create", "plus", "Создать", { creating = true }, menuAnchor = createAnchor) {
+                if (archive) null else GlasmioHeaderAction("create", "plus", "Создать", {
+                    menus.open { close ->
+                        MenuRow("Новая папка", "folder.badge.plus") { close(); show(Dialog.Create(folder = true)) }
+                        MenuRow("Новый файл", "doc.badge.plus") { close(); show(Dialog.Create(folder = false)) }
+                    }
+                }) {
                     SfIcon("plus", null)
                 },
-                GlasmioHeaderAction("more", "ellipsis", "Ещё", { more = true }, menuAnchor = moreAnchor) {
+                GlasmioHeaderAction("more", "ellipsis", "Ещё", {
+                    menus.open { close -> FolderMenu(model, path, show, close) }
+                }) {
                     SfIcon("ellipsis", null)
                 },
             )
@@ -159,12 +158,31 @@ fun FolderPage(model: AppModel, key: String, path: String, frame: Frame, show: (
     fun tap(entry: Entry) {
         if (model.isSelecting) model.select(entry.path) else model.openEntry(entry, context)
     }
-    fun hold(entry: Entry) {
-        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-        if (model.picker?.multiple != false) model.select(entry.path)
-    }
+    // In a grid one list item is a line of tiles: the column comes from the horizontal position.
+    val edgePixels = with(LocalDensity.current) { 22.dp.toPx() }
+    val order = remember(rows) { rows.map { it.entry.path } }
+    val dragging = Modifier.dragSelect(
+        state,
+        enabled = model.picker?.multiple != false,
+        order = order,
+        selection = model.selection,
+        hit = { point, width ->
+            val item = state.keyAt(point.y) as? String
+            val index = item?.let(order::indexOf) ?: -1
+            when {
+                index < 0 -> null
+                !grid -> item
+                else -> {
+                    val cell = (width - 2 * edgePixels) / columns
+                    val column = ((point.x - edgePixels) / cell).toInt().coerceIn(0, columns - 1)
+                    order.getOrNull(minOf(index + column, order.lastIndex))
+                }
+            }
+        },
+        onSelect = model::setSelected,
+    )
 
-    ListPage(counted ?: model.titleOfPath(path), frame, state) {
+    ListPage(counted ?: model.titleOfPath(path), frame, state, dragging) {
         item("crumbs") { Crumbs(model.crumbs(path), model::goTo) }
         if (grid) {
             val lines = rows.chunked(columns)
@@ -175,7 +193,7 @@ fun FolderPage(model: AppModel, key: String, path: String, frame: Frame, show: (
                     model.selection,
                     ::dimmed,
                     ::tap,
-                    ::hold,
+                    null,
                     Modifier.card(index == 0, index == lines.lastIndex, GlasmioTheme.colors.elevatedBackground),
                 )
             }
@@ -189,7 +207,7 @@ fun FolderPage(model: AppModel, key: String, path: String, frame: Frame, show: (
                     first = index == 0,
                     last = index == rows.lastIndex,
                     onClick = { tap(entry) },
-                    onLongClick = { hold(entry) },
+                    onLongClick = null,
                     onToggle = { model.toggle(entry.path) },
                     showHidden = model.showHidden,
                     modifier = (if (model.turbo) Modifier else Modifier.animateItem()).alpha(dimmed(entry)),
@@ -209,55 +227,50 @@ fun FolderPage(model: AppModel, key: String, path: String, frame: Frame, show: (
         }
     }
 
-    GlasmioMenu(
-        expanded = creating,
-        onExpandedChange = { creating = it },
-        itemCount = 2,
-        menuAnchorState = createAnchor,
-        expandFromAnchor = Alignment.End,
-        anchor = {},
-        // A morphing menu lingers under the dialog that it opens.
-        morphFromAnchor = false,
-    ) { backdrop, close ->
-        GlasmioMenuItem("Новая папка", { close(); show(Dialog.Create(folder = true)) }, systemName = "folder.badge.plus", backdrop = backdrop)
-        GlasmioMenuItem("Новый файл", { close(); show(Dialog.Create(folder = false)) }, systemName = "doc.badge.plus", backdrop = backdrop)
-    }
-    GlasmioMenu(
-        expanded = more,
-        onExpandedChange = { more = it },
-        itemCount = sortTitles.size + if (archive) 4 else 6,
-        menuAnchorState = moreAnchor,
-        expandFromAnchor = Alignment.End,
-        anchor = {},
-        // A morphing menu lingers under the dialog that it opens.
-        morphFromAnchor = false,
-    ) { backdrop, close ->
-        GlasmioMenuItem("Выбрать", { close(); model.startSelecting() }, systemName = "checkmark.circle", backdrop = backdrop)
-        if (archive) {
-            GlasmioMenuItem(
-                "Распаковать всё",
-                {
-                    close()
-                    val file = File(Zip.archiveOf(path))
-                    file.parent?.let { model.extract(listOf(Zip.root(file.path)), it) }
-                },
-                systemName = "arrow.up.bin",
-                backdrop = backdrop,
-            )
-        } else {
-            GlasmioMenuItem("Перейти по пути", { close(); show(Dialog.GoTo(path)) }, systemName = "arrow.turn.down.right", backdrop = backdrop)
-            GlasmioMenuItem("Консоль здесь", { close(); model.openConsole(path) }, systemName = "terminal", backdrop = backdrop)
-            GlasmioMenuItem(
-                "В избранном",
-                { close(); model.toggleFavorite(path) },
-                checked = path in model.favorites,
-                backdrop = backdrop,
-            )
+}
+
+/** Looks and order are folded into two sections that switch in place; the menu stays open. */
+@Composable
+private fun FolderMenu(model: AppModel, path: String, show: (Dialog) -> Unit, close: () -> Unit) {
+    var section by remember { mutableIntStateOf(0) }
+    val look = model.look
+    val archive = Zip.isInside(path)
+    MenuRow("Выбрать", "checkmark.circle") { close(); model.startSelecting() }
+    MenuSection("Вид", "square.grid.2x2", if (look.grid) "Сетка" else "Список", section == 1, { section = if (section == 1) 0 else 1 }) {
+        val inset = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+        Segments(listOf("Список", "Сетка"), if (look.grid) 1 else 0, inset) { model.chooseLook(look.copy(grid = it == 1)) }
+        Segments(Density.entries.map { it.title }, look.density.ordinal, inset) { model.chooseLook(look.copy(density = Density.entries[it])) }
+        MenuRow("Скрытые файлы", checked = model.showHidden, indent = true) { model.chooseHidden(!model.showHidden) }
+        if (!look.grid) MenuRow("Линии дерева", checked = look.treeLines, indent = true) { model.chooseLook(look.copy(treeLines = !look.treeLines)) }
+        MenuRow("Цветные папки", checked = look.colorfulFolders, indent = true) {
+            model.chooseLook(look.copy(colorfulFolders = !look.colorfulFolders))
         }
-        GlasmioMenuItem("Сеткой", { close(); model.chooseLook(model.look.copy(grid = !grid)) }, checked = grid, backdrop = backdrop)
-        GlasmioMenuItem("Скрытые файлы", { close(); model.chooseHidden(!model.showHidden) }, checked = model.showHidden, backdrop = backdrop)
+    }
+    MenuSection(
+        "Сортировка",
+        "arrow.up.arrow.down",
+        sortTitles.first { it.first == model.sort }.second.removePrefix("Сначала ").removePrefix("По "),
+        section == 2,
+        { section = if (section == 2) 0 else 2 },
+    ) {
         for ((sort, title) in sortTitles) {
-            GlasmioMenuItem(title, { close(); model.chooseSort(sort) }, checked = model.sort == sort, backdrop = backdrop)
+            MenuRow(title, checked = model.sort == sort, indent = true) { model.chooseSort(sort) }
+        }
+        MenuRow("В обратном порядке", checked = model.reversed, indent = true) { model.chooseReversed(!model.reversed) }
+    }
+    if (archive) {
+        MenuRow("Распаковать всё", "arrow.up.bin") {
+            close()
+            val file = File(Zip.archiveOf(path))
+            file.parent?.let { model.extract(listOf(Zip.root(file.path)), it) }
+        }
+    } else {
+        MenuRow("Перейти по пути", "arrow.turn.down.right") { close(); show(Dialog.GoTo(path)) }
+        MenuRow("Консоль здесь", "terminal") { close(); model.openConsole(path) }
+        val favorite = path in model.favorites
+        MenuRow(if (favorite) "Убрать из избранного" else "В избранное", if (favorite) "star.slash" else "star") {
+            close()
+            model.toggleFavorite(path)
         }
     }
 }

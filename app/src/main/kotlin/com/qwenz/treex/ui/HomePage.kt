@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import com.qwenz.treex.AppModel
 import com.qwenz.treex.Page
 import com.qwenz.treex.RootState
+import com.qwenz.treex.ops.Servers
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.preference.GlasmioPreferenceGroupTitle
 import io.github.neoruaa.glasmio.ui.GlasmioGroupedList
@@ -104,6 +105,18 @@ fun HomePage(model: AppModel, frame: Frame) {
                 GlasmioListRow("Дубликаты", systemName = "doc.on.doc", onClick = { model.open(Page.Duplicates) })
                 GlasmioListRow("Приложения", systemName = "square.grid.2x2", onClick = { model.open(Page.Apps) })
                 GlasmioListRow("Корзина", systemName = "trash", onClick = { model.open(Page.Bin) })
+            }
+        }
+        if (model.picker == null) item("network") {
+            Group("Сеть") {
+                GlasmioListRow(
+                    "Серверы FTP и MCP",
+                    subtitle = if (Servers.running) "Работают" else null,
+                    systemName = "antenna.radiowaves.left.and.right",
+                    showTopSeparator = false,
+                    onClick = { model.open(Page.Servers) },
+                )
+                GlasmioListRow("FTP-клиент", systemName = "network", onClick = { model.open(Page.Ftp) })
             }
         }
         if (model.picker == null) item("root") {

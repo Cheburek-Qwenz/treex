@@ -22,6 +22,8 @@ import com.qwenz.treex.fs.Node
 import com.qwenz.treex.fs.Trash
 import com.qwenz.treex.fs.Trashed
 import com.qwenz.treex.fs.measure
+import com.qwenz.treex.fs.loadUsage
+import com.qwenz.treex.fs.saveUsage
 import com.qwenz.treex.fs.FileSource
 import com.qwenz.treex.fs.LocalSource
 import com.qwenz.treex.fs.Sort
@@ -59,6 +61,10 @@ sealed interface Page {
     data object Duplicates : Page
     data object Bin : Page
     data object Apps : Page
+    data object Servers : Page
+    data object Ftp : Page
+    data class Hex(val path: String) : Page
+    data class Apk(val path: String) : Page
 }
 
 enum class Tab { Browse, Settings }
@@ -89,8 +95,17 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     // Settings
 
-    var glass by mutableStateOf(preferences.getBoolean("glass", true))
+    var surfaces by mutableStateOf(Surfaces.load(preferences))
         private set
+
+    fun chooseSurfaces(value: Surfaces) {
+        surfaces = value
+        value.save(preferences)
+    }
+
+    var reversed by mutableStateOf(preferences.getBoolean("reversed", false))
+        private set
+
     var appearance by mutableStateOf(Appearance.entries.getOrElse(preferences.getInt("appearance", 0)) { Appearance.System })
         private set
     var accent by mutableStateOf(Accent.entries.getOrElse(preferences.getInt("accent", 0)) { Accent.Blue })
@@ -99,11 +114,6 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         private set
     var showHidden by mutableStateOf(preferences.getBoolean("hidden", false))
         private set
-
-    fun chooseGlass(value: Boolean) {
-        glass = value
-        preferences.edit().putBoolean("glass", value).apply()
-    }
 
     fun chooseAppearance(value: Appearance) {
         appearance = value
@@ -118,7 +128,17 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     fun chooseSort(value: Sort) {
         sort = value
         preferences.edit().putInt("sort", value.ordinal).apply()
-        val order = comparatorFor(value)
+        resort()
+    }
+
+    fun chooseReversed(value: Boolean) {
+        reversed = value
+        preferences.edit().putBoolean("reversed", value).apply()
+        resort()
+    }
+
+    private fun resort() {
+        val order = comparatorFor(sort, reversed)
         for (key in children.keys.toList()) children[key] = children.getValue(key).sortedWith(order)
     }
 
@@ -256,6 +276,10 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         Page.Duplicates -> "Дубликаты"
         Page.Bin -> "Корзина"
         Page.Apps -> "Приложения"
+        Page.Servers -> "Серверы"
+        Page.Ftp -> "FTP-клиент"
+        is Page.Hex -> File(page.path).name
+        is Page.Apk -> "Разбор APK"
         is Page.Console -> "Консоль"
         is Page.Folder -> titleOfPath(page.path)
     }
@@ -305,7 +329,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     fun load(path: String) {
         loads.remove(path)?.cancel()
         loads[path] = viewModelScope.launch {
-            val order = comparatorFor(sort)
+            val order = comparatorFor(sort, reversed)
             val source = root
             val result = withContext(Dispatchers.IO) {
                 runCatching {
@@ -366,6 +390,11 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     fun selectAll() {
         val path = (currentPage as? Page.Folder)?.path ?: return
         selection = children[path].orEmpty().filter { showHidden || !it.isHidden }.map { it.path }.toSet()
+    }
+
+    fun setSelected(paths: Set<String>) {
+        selecting = true
+        selection = paths
     }
 
     fun clearSelection() {
@@ -475,10 +504,13 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         scanned = revision
         if (usage?.path != volume) usage = null
         scanning = "…"
-        // With nothing on screen yet, show the folders as they are finished.
-        val live = usage == null
+        val cache = File(getApplication<Application>().cacheDir, "usage-" + volume.hashCode().toString(16))
         scanJob = viewModelScope.launch {
             var last = 0L
+            // The map from last time is on screen at once, while it is being counted again.
+            if (usage == null) usage = withContext(Dispatchers.IO) { loadUsage(cache) }?.takeIf { it.path == volume }
+            // With nothing on screen yet, show the folders as they are finished.
+            val live = usage == null
             usage = withContext(Dispatchers.IO) {
                 measure(
                     File(volume),
@@ -491,7 +523,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
                         }
                     },
                     partial = { if (live) usage = it },
-                )
+                ).also { saveUsage(it, cache) }
             }
             scanning = null
         }
@@ -784,6 +816,14 @@ class AppModel(application: Application) : AndroidViewModel(application) {
                 refresh()
             }
         }
+    }
+
+    /** Runs a shell script in its own folder, with root if it is on. */
+    fun runScript(path: String) {
+        val folder = File(path).parent ?: return
+        clearSelection()
+        openConsole(folder)
+        runCommand("sh ${Apks.quote(path)}")
     }
 
     fun stopCommand() {

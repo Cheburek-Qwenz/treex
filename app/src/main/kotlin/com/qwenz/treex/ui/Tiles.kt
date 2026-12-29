@@ -35,7 +35,7 @@ fun Tiles(
     selection: Set<String>,
     opacity: (Entry) -> Float,
     onClick: (Entry) -> Unit,
-    onLongClick: (Entry) -> Unit,
+    onLongClick: ((Entry) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val colors = GlasmioTheme.colors
@@ -53,7 +53,7 @@ fun Tiles(
                     .padding(2.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(if (selected) colors.accent.copy(alpha = .18f) else Color.Transparent)
-                    .combinedClickable(onClick = { onClick(entry) }, onLongClick = { onLongClick(entry) })
+                    .combinedClickable(onClick = { onClick(entry) }, onLongClick = onLongClick?.let { held -> { held(entry) } })
                     .padding(horizontal = 2.dp, vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {

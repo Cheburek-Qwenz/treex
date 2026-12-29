@@ -433,8 +433,12 @@ def main():
     time.sleep(2)
     tap("Отменить выбор")
     tap("Ещё")
+    tap("Сортировка")
+    find("Сначала новые")
+    shot("06-sort-menu")
+    tap("Вид")
     find("Скрытые файлы")
-    shot("06-more-menu")
+    shot("06-view-menu")
     shell("input keyevent BACK")
     time.sleep(2)
     tap("Создать")
@@ -510,6 +514,9 @@ def main():
     step("duplicates", remove_duplicates)
     step("apps", save_apk)
     step("look", look_page)
+    step("drag-select", drag_select)
+    step("servers", servers)
+    step("inspect", inspect_files)
     step("customised", customised)
     step("install", install_bundle)
     step("pm-commands", pm_commands)
@@ -520,6 +527,10 @@ def main():
     launch()
     wait_out_the_software_gpu()
     shot("21-glass-dark")
+    tap_starting("Свободно")
+    tap("Ещё")
+    time.sleep(5)
+    shot("21b-glass-menu")
 
 
 def scroll_to(label):
@@ -601,10 +612,14 @@ def checksums():
     tap("Ещё", last=True)
     tap("Свойства")
     tap("Суммы")
-    find("Копировать")
-    shot("37-checksums")
     expected = shell("sha256sum /sdcard/00Tools/doc.pdf").split()[0]
-    assert any(expected in (n.get("text") or "") for n in nodes()), "SHA-256 differs or is not shown"
+    for _ in range(5):
+        if any(expected in (n.get("text") or "") for n in nodes()):
+            break
+        time.sleep(2)
+    else:
+        raise AssertionError("SHA-256 differs or is not shown")
+    shot("37-checksums")
 
 
 def remove_duplicates():
@@ -631,7 +646,7 @@ def save_apk():
     tap("Treex", last=True)
     shot("40-app")
     tap("Сохранить APK в Загрузки")
-    expect("/sdcard/Download/Treex 0.6.0.apk")
+    expect("/sdcard/Download/Treex 0.7.0.apk")
 
 
 def look_page():
@@ -643,6 +658,8 @@ def look_page():
     tap("Свой")
     find("Оттенок")
     shot("42-own-color")
+    scroll_to("Обводка панелей")
+    shot("42b-glass-settings")
     scroll_to("Сетка")
     tap("Сетка")
     shot("43-look-list")
@@ -678,7 +695,9 @@ def customised():
     tap("Развернуть Проекты")
     shot("46-custom-tree")
     tap("Ещё")
-    tap("Сеткой")
+    tap("Вид")
+    tap("Сетка")
+    back()
     shot("47-custom-grid")
 
 
@@ -700,6 +719,9 @@ def big_files_and_speed():
     tap("Demo")
     find("huge.mp4")
     shot("51-optimized-folder")
+    tap("Ещё")
+    shot("51b-optimized-menu")
+    back()
     fresh()
     tap("Оптимизация")
 
@@ -740,6 +762,99 @@ def pm_commands():
     out = shell("cd /data/local/tmp && s=$(pm install-create -r) && i=${s##*\\[} && i=${i%%\\]*} && "
                 f"cat base.apk | pm install-write -S {size} $i part0.apk - && pm install-commit $i", check=False)
     assert out.count("Success") >= 1, out
+
+
+def drag_select():
+    """Hold a row and slide down: everything in between is selected."""
+    fresh()
+    tap_starting("Свободно")
+    tap("Demo")
+    x, first = find("Загрузки")
+    _, last = find("Фото")
+    shell(f"input motionevent DOWN {x} {first}")
+    time.sleep(1)
+    for step_y in range(first, last + 1, 40):
+        shell(f"input motionevent MOVE {x} {step_y}")
+    shell(f"input motionevent MOVE {x} {last}")
+    shell(f"input motionevent UP {x} {last}")
+    find("Выбрано: 3")
+    shot("54-drag-select")
+
+
+def clear_field(length):
+    shell("input keyevent KEYCODE_MOVE_END " + "KEYCODE_DEL " * length)
+
+
+def servers():
+    """Both servers from the computer's side, then the app's own FTP client against the app."""
+    import ftplib
+    import json
+    import urllib.request
+
+    fresh("Серверы FTP и MCP")
+    tap("FTP-сервер")
+    tap("MCP-сервер")
+    find("Токен")
+    shot("55-servers")
+    prefs = shell(f"cat /data/data/{PACKAGE}/shared_prefs/treex.xml")
+    password = re.search(r'name="ftp_password">([^<]+)<', prefs)[1]
+    token = re.search(r'name="mcp_token">([^<]+)<', prefs)[1]
+
+    adb("forward", "tcp:8765", "tcp:8765")
+    request = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+               "params": {"name": "list_directory", "arguments": {"path": "/"}}}
+    answer = urllib.request.urlopen(urllib.request.Request(
+        "http://127.0.0.1:8765/mcp", json.dumps(request).encode(),
+        {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}), timeout=60)
+    text = json.load(answer)["result"]["content"][0]["text"]
+    assert "Demo/" in text, text
+
+    class Forwarded(ftplib.FTP):
+        def makepasv(self):
+            host, port = super().makepasv()
+            adb("forward", f"tcp:{port}", f"tcp:{port}")
+            return host, port
+
+    adb("forward", "tcp:2121", "tcp:2121")
+    client = Forwarded()
+    client.encoding = "utf-8"
+    client.connect("127.0.0.1", 2121, timeout=60)
+    client.login("treex", password)
+    assert "Demo" in client.nlst("/"), client.nlst("/")
+    client.quit()
+
+    back()
+    scroll_to("FTP-клиент")
+    tap("FTP-клиент")
+    tap("Адрес сервера")
+    type_text("127.0.0.1")
+    tap("21")
+    clear_field(5)
+    type_text("2121")
+    tap("anonymous")
+    clear_field(12)
+    type_text("treex")
+    tap("Пароль")
+    type_text(password)
+    back()
+    tap("Подключиться")
+    find("Demo")
+    shot("56-ftp-client")
+
+
+def inspect_files():
+    open_tools_fresh()
+    hold("note.txt")
+    tap("Ещё", last=True)
+    tap("HEX-просмотр")
+    time.sleep(3)
+    shot("57-hex")
+    back()
+    hold("app.apk")
+    tap("Ещё", last=True)
+    tap("Разобрать APK")
+    find("Пакет")
+    shot("58-apk")
 
 
 def open_tools_fresh():

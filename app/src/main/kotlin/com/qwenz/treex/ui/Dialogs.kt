@@ -48,10 +48,11 @@ import com.qwenz.treex.AppModel
 import com.qwenz.treex.RootState
 import com.qwenz.treex.fs.FileOps
 import com.qwenz.treex.fs.Zip
+import com.qwenz.treex.net.Remote
 import com.qwenz.treex.ops.ApkInfo
+import com.qwenz.treex.ops.FtpSession
 import com.qwenz.treex.ops.Installer
 import io.github.neoruaa.glasmio.core.GlasmioTheme
-import io.github.neoruaa.glasmio.ui.GlasmioAlertDialog
 import io.github.neoruaa.glasmio.ui.GlasmioAlertFieldGroup
 import io.github.neoruaa.glasmio.ui.GlasmioAlertTextField
 import java.io.File
@@ -62,6 +63,8 @@ sealed interface Dialog {
     data class Delete(val paths: List<String>) : Dialog
     data class Info(val paths: List<String>) : Dialog
     data class Install(val path: String) : Dialog
+    data class RemoteFile(val file: Remote) : Dialog
+    data object RemoteFolder : Dialog
     data class GoTo(val from: String) : Dialog
     data class Mode(val path: String) : Dialog
     data class Compress(val paths: List<String>) : Dialog
@@ -96,6 +99,19 @@ fun Dialogs(model: AppModel, dialog: Dialog?, show: (Dialog) -> Unit, dismiss: (
             is Dialog.Delete -> DeleteDialog(model, visible, shown.paths, dismiss)
 
             is Dialog.Extras -> DeleteDialog(model, visible, shown.paths, dismiss) { model.deleteExtras() }
+
+            is Dialog.RemoteFile -> ActionsDialog(
+                visible,
+                shown.file.name,
+                null,
+                dismiss,
+                listOf(
+                    "Скачать в Загрузки" to { FtpSession.download(shown.file) },
+                    "Удалить на сервере" to { FtpSession.delete(shown.file) },
+                ),
+            )
+
+            Dialog.RemoteFolder -> NameDialog(visible, "Новая папка на сервере", "", "Создать", dismiss) { FtpSession.makeFolder(it) }
 
             is Dialog.Install -> InstallDialog(model, visible, shown.path, dismiss)
 
@@ -158,7 +174,7 @@ private fun NameDialog(
     }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    GlasmioAlertDialog(
+    TreexDialog(
         visible = visible,
         onDismissRequest = dismiss,
         title = title,
@@ -192,7 +208,7 @@ private fun FieldDialog(
     var value by remember(initial) { mutableStateOf(TextFieldValue(initial, TextRange(initial.length))) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    GlasmioAlertDialog(visible = visible, onDismissRequest = dismiss, title = title, message = message) {
+    TreexDialog(visible = visible, onDismissRequest = dismiss, title = title, message = message) {
         GlasmioAlertFieldGroup {
             GlasmioAlertTextField(value, { value = it }, placeholder = hint, modifier = Modifier.focusRequester(focus))
         }
@@ -244,7 +260,7 @@ private fun InstallDialog(model: AppModel, visible: Boolean, path: String, dismi
         dismiss()
         Installer.install(context, file, found!!.packageName, withRoot)
     }
-    GlasmioAlertDialog(visible = visible, onDismissRequest = dismiss, title = found?.label ?: file.name, message = message) {
+    TreexDialog(visible = visible, onDismissRequest = dismiss, title = found?.label ?: file.name, message = message) {
         Buttons {
             DialogButton(if (found?.installed != null) "Обновить" else "Установить", primary = true, enabled = found != null) {
                 install(false)
@@ -279,7 +295,7 @@ private fun InfoDialog(model: AppModel, visible: Boolean, paths: List<String>, d
         }
         sums?.let { add(""); add(it) }
     }
-    GlasmioAlertDialog(
+    TreexDialog(
         visible = visible,
         onDismissRequest = dismiss,
         title = single?.name ?: "Объектов: ${paths.size}",
@@ -341,7 +357,7 @@ private fun ActionsDialog(
     dismiss: () -> Unit,
     actions: List<Pair<String, () -> Unit>>,
 ) {
-    GlasmioAlertDialog(visible = visible, onDismissRequest = dismiss, title = title, message = message) {
+    TreexDialog(visible = visible, onDismissRequest = dismiss, title = title, message = message) {
         for ((label, action) in actions) {
             Buttons {
                 DialogButton(label, destructive = label.startsWith("Удалить") || label == "В корзину") {
@@ -363,7 +379,7 @@ private fun RenameManyDialog(model: AppModel, visible: Boolean, paths: List<Stri
     val names = BatchRename.names(files, template.text, find.text, replace.text)
     val valid = names.all(FileOps::validName) && names.toSet().size == names.size
     val preview = names.take(3).joinToString("\n") + if (names.size > 3) "\n…" else ""
-    GlasmioAlertDialog(
+    TreexDialog(
         visible = visible,
         onDismissRequest = dismiss,
         title = "Переименовать: ${files.size}",

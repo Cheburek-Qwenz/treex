@@ -33,7 +33,7 @@ fun naturalCompare(a: String, b: String): Int {
     return if (rest != 0) rest else a.compareTo(b)
 }
 
-fun comparatorFor(sort: Sort): Comparator<Entry> {
+fun comparatorFor(sort: Sort, reversed: Boolean = false): Comparator<Entry> {
     val byName = Comparator<Entry> { a, b -> naturalCompare(a.name, b.name) }
     val within: Comparator<Entry> = when (sort) {
         Sort.Name -> byName
@@ -41,5 +41,6 @@ fun comparatorFor(sort: Sort): Comparator<Entry> {
         Sort.Largest -> compareByDescending<Entry> { it.size }.then(byName)
         Sort.Type -> compareBy<Entry> { it.name.substringAfterLast('.', "").lowercase() }.then(byName)
     }
-    return compareByDescending<Entry> { it.isDirectory }.then(within)
+    // Folders stay on top either way.
+    return compareByDescending<Entry> { it.isDirectory }.then(if (reversed) within.reversed() else within)
 }

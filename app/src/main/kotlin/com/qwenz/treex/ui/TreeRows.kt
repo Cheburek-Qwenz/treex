@@ -91,7 +91,7 @@ fun FileRow(
     row: TreeRow,
     selected: Boolean,
     onClick: () -> Unit,
-    onLongClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
     onToggle: () -> Unit,
     first: Boolean,
     last: Boolean,

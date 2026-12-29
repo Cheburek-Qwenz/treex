@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -93,6 +94,8 @@ fun TreexApp(model: AppModel) {
     val direction = LocalLayoutDirection.current
     val density = LocalDensity.current.density
     var dialog by remember { mutableStateOf<Dialog?>(null) }
+    val menus = remember { Menus() }
+    LaunchedEffect(model.currentKey, model.isSelecting) { menus.close() }
 
     val stack = model.stacks.getValue(model.tab)
     val currentKey = model.currentKey
@@ -122,6 +125,7 @@ fun TreexApp(model: AppModel) {
         }
     }
 
+    CompositionLocalProvider(LocalMenus provides menus) {
     GlasmioFloatingSearch(
         active = model.searching,
         query = query,
@@ -183,6 +187,10 @@ fun TreexApp(model: AppModel) {
                                         Page.Duplicates -> DuplicatesPage(model, frame) { dialog = it }
                                         Page.Bin -> BinPage(model, frame) { dialog = it }
                                         Page.Apps -> AppsPage(model, frame) { dialog = it }
+                                        Page.Servers -> ServersPage(model, frame)
+                                        Page.Ftp -> FtpPage(model, frame) { dialog = it }
+                                        is Page.Hex -> HexPage(target.path, frame)
+                                        is Page.Apk -> ApkPage(model, target.path, frame) { dialog = it }
                                     }
                                 }
                                 GlasmioPageTitle(entryKey)
@@ -285,7 +293,10 @@ fun TreexApp(model: AppModel) {
                             model.installRequest = null
                         }
                     }
-                    Dialogs(model, dialog, { dialog = it }) { dialog = null }
+                    CompositionLocalProvider(LocalPanelBackdrop provides backdrop) {
+                        MenuHost(menus)
+                        Dialogs(model, dialog, { dialog = it }) { dialog = null }
+                    }
                 }
             }
         }

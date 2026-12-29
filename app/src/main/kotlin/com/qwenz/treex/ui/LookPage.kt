@@ -33,6 +33,8 @@ import com.qwenz.treex.Accent
 import com.qwenz.treex.AppIcon
 import com.qwenz.treex.AppModel
 import com.qwenz.treex.Appearance
+import com.qwenz.treex.Bars
+import com.qwenz.treex.Material
 import com.qwenz.treex.Density
 import com.qwenz.treex.accentColor
 import io.github.neoruaa.glasmio.core.GlasmioTheme
@@ -83,9 +85,40 @@ fun LookPage(model: AppModel, frame: Frame) {
                 }
             }
         }
-        item("glass") {
-            Group(footer = "Если список дёргается при прокрутке, выключите стекло: панели станут непрозрачными.") {
-                Toggle("Жидкое стекло", model.glass, first = true, enabled = !model.turbo) { model.chooseGlass(it) }
+        item("surfaces") {
+            val surfaces = model.surfaces
+            Group(
+                "Стекло и панели",
+                if (model.turbo) "Сейчас включена оптимизация: всё сплошное, что бы здесь ни было выбрано."
+                else "Блюр — самое тяжёлое. Прозрачные и сплошные панели его не считают.",
+            ) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Kind("Нижняя панель и кнопки", Bars.entries.map { it.title.removePrefix("Жидкое ").replaceFirstChar(Char::uppercase) }, surfaces.bars.ordinal) {
+                        model.chooseSurfaces(surfaces.copy(bars = Bars.entries[it]))
+                    }
+                    Kind("Меню", materials, surfaces.menus.ordinal) {
+                        model.chooseSurfaces(surfaces.copy(menus = Material.entries[it]))
+                    }
+                    Kind("Диалоги", materials, surfaces.dialogs.ordinal) {
+                        model.chooseSurfaces(surfaces.copy(dialogs = Material.entries[it]))
+                    }
+                    if (surfaces.menus != Material.Solid || surfaces.dialogs != Material.Solid) {
+                        var opacity by remember { mutableFloatStateOf(surfaces.opacity) }
+                        Text("Плотность панелей", style = GlasmioTheme.textStyles.body, color = GlasmioTheme.colors.content)
+                        GlasmioSlider(
+                            value = opacity,
+                            onValueChange = { opacity = it },
+                            modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Плотность панелей" },
+                            valueRange = .35f..1f,
+                            trackConfiguration = null,
+                            onValueChangeFinished = { model.chooseSurfaces(model.surfaces.copy(opacity = opacity)) },
+                        )
+                    }
+                }
+                Toggle("Обводка панелей", surfaces.outline, first = false) { model.chooseSurfaces(surfaces.copy(outline = it)) }
+                Toggle("Анимация меню и окон", surfaces.animations, first = false) {
+                    model.chooseSurfaces(surfaces.copy(animations = it))
+                }
             }
         }
         item("wallpaper") {
@@ -151,6 +184,16 @@ fun LookPage(model: AppModel, frame: Frame) {
                 }
             }
         }
+    }
+}
+
+private val materials = listOf("Стекло", "Прозрачные", "Сплошные")
+
+@Composable
+private fun Kind(title: String, options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title, style = GlasmioTheme.textStyles.body, color = GlasmioTheme.colors.content)
+        Segments(options, selected, onSelect = onSelect)
     }
 }
 

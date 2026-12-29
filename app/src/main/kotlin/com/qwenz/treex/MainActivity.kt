@@ -46,7 +46,7 @@ open class MainActivity : ComponentActivity() {
             TreexTheme(
                 dark,
                 accentColor(model.accent, model.look.hue, dark),
-                model.glass && !model.turbo,
+                model.surfaces.optimized(model.turbo),
                 model.look.optimized(model.turbo),
             ) {
                 // Without the permission the progress notification is hidden, the work still runs.
