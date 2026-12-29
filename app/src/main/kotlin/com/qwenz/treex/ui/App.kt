@@ -302,6 +302,7 @@ fun TreexApp(model: AppModel) {
         }
     }
 }
+}
 
 @Composable
 private fun ClipBar(model: AppModel) {
