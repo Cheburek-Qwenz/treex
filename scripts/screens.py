@@ -575,6 +575,8 @@ def pack_zip():
     find("Свойства")
     shot("35-actions")
     tap("Сжать в ZIP")
+    time.sleep(4)  # the keyboard pushes the window up
+    shot("35b-zip-name")
     tap("Сжать")
     expect("/sdcard/00Tools/note.zip")
     listing = shell("unzip -l /sdcard/00Tools/note.zip")
