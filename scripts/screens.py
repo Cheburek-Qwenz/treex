@@ -896,8 +896,9 @@ def servers():
 
     fresh("Серверы и доступ по Wi-Fi")
     tap("FTP-сервер")
+    scroll_to("MCP-сервер")
     tap("MCP-сервер")
-    find("Токен")
+    scroll_to("Токен")
     shot("55-servers")
     prefs = shell(f"cat /data/data/{PACKAGE}/shared_prefs/treex.xml")
     password = re.search(r'name="ftp_password">([^<]+)<', prefs)[1]
