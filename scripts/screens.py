@@ -829,12 +829,22 @@ def glass_elastic():
     set_glass(True)
     shell("settings put global hide_error_dialogs 0")
     launch()
-    wait_out_the_software_gpu()
+
+    def settle():
+        for _ in range(12):
+            time.sleep(8)
+            if not on_screen("Wait"):
+                return
+            tap("Wait")
+
+    settle()
     shot("60-glass-home")
     tap_starting("Свободно")
+    settle()
     tap("Demo")
+    settle()
     tap("Ещё")
-    time.sleep(5)
+    settle()
     x, y = find("Консоль здесь")
     shot("60b-glass-menu")
     shell(f"input motionevent DOWN {x} {y}")
@@ -842,9 +852,9 @@ def glass_elastic():
         shell(f"input motionevent MOVE {x - 90 * i} {y + 180 * i}")
     shot("60c-glass-menu-pulled")
     shell(f"input motionevent UP {x - 360} {y + 720}")
-    time.sleep(3)
+    settle()
     tap("Перейти по пути")
-    time.sleep(5)
+    settle()
     shot("60d-glass-dialog")
 
 
