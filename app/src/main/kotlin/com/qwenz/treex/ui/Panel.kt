@@ -4,9 +4,12 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,21 +33,34 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.qwenz.treex.Material
@@ -144,6 +160,82 @@ private fun Modifier.scrollWhenNeeded(): Modifier {
     return verticalScroll(state, enabled = state.maxValue > 0)
 }
 
+/** The rows of the open menu that a sliding finger can choose between. */
+private class Slide {
+    class Target {
+        var coordinates: LayoutCoordinates? = null
+        var action: () -> Unit = {}
+    }
+
+    val targets = mutableListOf<Target>()
+    var hovered by mutableStateOf<Target?>(null)
+}
+
+private val LocalSlide = compositionLocalOf<Slide?> { null }
+
+/** Makes this a row of the menu: it lights up under the finger and can be chosen by lifting there. */
+@Composable
+private fun Modifier.slideTarget(action: () -> Unit): Modifier {
+    val slide = LocalSlide.current ?: return this
+    val target = remember { Slide.Target() }
+    target.action = action
+    DisposableEffect(slide) {
+        slide.targets += target
+        onDispose {
+            slide.targets -= target
+            if (slide.hovered === target) slide.hovered = null
+        }
+    }
+    val lit = GlasmioTheme.colors.content.copy(alpha = .09f)
+    return onGloballyPositioned { target.coordinates = it }
+        .drawBehind { if (slide.hovered === target) drawRoundRect(lit, cornerRadius = CornerRadius(12.dp.toPx())) }
+}
+
+/**
+ * Hold a finger on the menu and slide: the row under it lights up, lifting chooses it.
+ * A plain tap is left to the row itself. A menu that has to scroll keeps the drag for that.
+ */
+@Composable
+private fun Modifier.slideToChoose(slide: Slide, scroll: ScrollState): Modifier {
+    val haptics = LocalHapticFeedback.current
+    val buzz by rememberUpdatedState(LocalLook.current.vibrate)
+    val panel = remember { Slide.Target() }
+    return onGloballyPositioned { panel.coordinates = it }.pointerInput(slide) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            if (scroll.maxValue > 0) return@awaitEachGesture
+            fun under(position: Offset): Slide.Target? {
+                val point = panel.coordinates?.takeIf { it.isAttached }?.localToRoot(position) ?: return null
+                return slide.targets.firstOrNull { it.coordinates?.takeIf { row -> row.isAttached }?.boundsInRoot()?.contains(point) == true }
+            }
+            var slid = false
+            slide.hovered = under(down.position)
+            try {
+                while (true) {
+                    val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                    if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) slid = true
+                    val row = under(change.position)
+                    if (change.pressed) {
+                        if (row !== slide.hovered) {
+                            slide.hovered = row
+                            if (row != null && buzz) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                    } else {
+                        if (slid) {
+                            // The row the finger started on must not take this lift as its own tap.
+                            change.consume()
+                            row?.action?.invoke()
+                        }
+                        break
+                    }
+                }
+            } finally {
+                slide.hovered = null
+            }
+        }
+    }
+}
+
 /** The one menu that can be open. It is drawn above everything by [MenuHost]. */
 class Menus {
     class Spec(val atBottom: Boolean, val content: @Composable ColumnScope.(close: () -> Unit) -> Unit)
@@ -167,6 +259,8 @@ val LocalMenus = compositionLocalOf { Menus() }
 fun MenuHost(menus: Menus) {
     val spec = menus.current ?: return
     BackHandler { menus.close() }
+    val slide = remember(spec) { Slide() }
+    val scroll = rememberScrollState()
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, indication = null) { menus.close() })
         Column(
@@ -179,10 +273,11 @@ fun MenuHost(menus: Menus) {
                 .appear(TransformOrigin(1f, if (spec.atBottom) 1f else 0f), from = .3f)
                 .width(268.dp)
                 .elasticPanel(LocalSurfaces.current.menus)
-                .scrollWhenNeeded()
+                .slideToChoose(slide, scroll)
+                .verticalScroll(scroll, enabled = scroll.maxValue > 0)
                 .padding(vertical = 8.dp),
         ) {
-            spec.content(this, menus::close)
+            CompositionLocalProvider(LocalSlide provides slide) { spec.content(this, menus::close) }
         }
     }
 }
@@ -199,7 +294,7 @@ fun MenuRow(
 ) {
     val colors = GlasmioTheme.colors
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 46.dp)
+        Modifier.fillMaxWidth().slideTarget(onClick).clickable(onClick = onClick).heightIn(min = 46.dp)
             .padding(start = if (indent) 30.dp else 16.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -245,6 +340,7 @@ fun Segments(options: List<String>, selected: Int, modifier: Modifier = Modifier
             Box(
                 Modifier.weight(1f).clip(CircleShape)
                     .background(if (index == selected) colors.accent else Color.Transparent)
+                    .slideTarget { onSelect(index) }
                     .clickable { onSelect(index) }
                     .padding(vertical = 8.dp),
                 contentAlignment = Alignment.Center,

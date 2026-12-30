@@ -652,7 +652,7 @@ def save_apk():
     tap("Treex", last=True)
     shot("40-app")
     tap("Сохранить APK в Загрузки")
-    expect("/sdcard/Download/Treex 0.8.0.apk")
+    expect("/sdcard/Download/Treex 0.8.1.apk")
 
 
 def look_page():
@@ -822,6 +822,16 @@ def elastic():
     time.sleep(2)
     assert on_screen("Консоль здесь"), "pulling the menu closed it or pressed a row"
     assert pulled != (x, y), f"the menu did not follow the finger: {pulled}"
+    # Hold on one row, slide to another and lift: the one under the finger is chosen.
+    x1, y1 = find("Выбрать")
+    x2, y2 = find("Сортировка")
+    shell(f"input motionevent DOWN {x1} {y1}")
+    for i in range(1, 6):
+        shell(f"input motionevent MOVE {x1 + (x2 - x1) * i // 5} {y1 + (y2 - y1) * i // 5}")
+    shot("59c-menu-slide")
+    shell(f"input motionevent UP {x2} {y2}")
+    time.sleep(2)
+    assert on_screen("Сначала новые"), "sliding to a row and lifting did not choose it"
     back()
 
 
