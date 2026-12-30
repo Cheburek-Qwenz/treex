@@ -816,10 +816,36 @@ def elastic():
     for i in range(1, 7):
         shell(f"input motionevent MOVE {x - 60 * i} {y + 120 * i}")
     shot("59b-menu-pulled")
+    pulled = find("Консоль здесь")
     shell(f"input motionevent UP {x - 360} {y + 720}")
     time.sleep(2)
     assert on_screen("Консоль здесь"), "pulling the menu closed it or pressed a row"
+    assert pulled != (x, y), f"the menu did not follow the finger: {pulled}"
     back()
+
+
+def glass_elastic():
+    """The glass menu and window, pulled by the finger."""
+    set_glass(True)
+    shell("settings put global hide_error_dialogs 0")
+    launch()
+    wait_out_the_software_gpu()
+    shot("60-glass-home")
+    tap_starting("Свободно")
+    tap("Demo")
+    tap("Ещё")
+    time.sleep(5)
+    x, y = find("Консоль здесь")
+    shot("60b-glass-menu")
+    shell(f"input motionevent DOWN {x} {y}")
+    for i in range(1, 5):
+        shell(f"input motionevent MOVE {x - 90 * i} {y + 180 * i}")
+    shot("60c-glass-menu-pulled")
+    shell(f"input motionevent UP {x - 360} {y + 720}")
+    time.sleep(3)
+    tap("Перейти по пути")
+    time.sleep(5)
+    shot("60d-glass-dialog")
 
 
 def clear_field(length):

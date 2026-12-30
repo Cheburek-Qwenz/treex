@@ -134,6 +134,16 @@ private fun Modifier.appear(origin: TransformOrigin, from: Float): Modifier {
     }
 }
 
+/**
+ * Scrolls only when the content does not fit. A scroll that is always on takes every vertical
+ * drag for itself, and the panel could no longer be pulled.
+ */
+@Composable
+private fun Modifier.scrollWhenNeeded(): Modifier {
+    val state = rememberScrollState()
+    return verticalScroll(state, enabled = state.maxValue > 0)
+}
+
 /** The one menu that can be open. It is drawn above everything by [MenuHost]. */
 class Menus {
     class Spec(val atBottom: Boolean, val content: @Composable ColumnScope.(close: () -> Unit) -> Unit)
@@ -169,7 +179,7 @@ fun MenuHost(menus: Menus) {
                 .appear(TransformOrigin(1f, if (spec.atBottom) 1f else 0f), from = .3f)
                 .width(268.dp)
                 .elasticPanel(LocalSurfaces.current.menus)
-                .verticalScroll(rememberScrollState())
+                .scrollWhenNeeded()
                 .padding(vertical = 8.dp),
         ) {
             spec.content(this, menus::close)
@@ -278,7 +288,7 @@ fun TreexDialog(
                 .elasticPanel(LocalSurfaces.current.dialogs)
                 // Taps inside the window must not reach the dimmed area under it.
                 .clickable(remember { MutableInteractionSource() }, indication = null) {}
-                .verticalScroll(rememberScrollState())
+                .scrollWhenNeeded()
                 .padding(18.dp),
         ) {
             Text(title, Modifier.padding(horizontal = 4.dp), style = GlasmioTheme.textStyles.headline, color = colors.content)
