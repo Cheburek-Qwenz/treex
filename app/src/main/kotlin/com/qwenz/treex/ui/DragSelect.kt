@@ -26,7 +26,8 @@ import kotlin.math.abs
  * Hold an item and slide: everything from it to the finger gets selected, or unselected
  * when the first one already was. The list scrolls by itself near its edges.
  *
- * [order] is every item on screen order, [hit] finds the item under a point.
+ * [order] is every item on screen order, [hit] finds the item under a point,
+ * [onActive] tells when such a drag begins and ends.
  */
 @Composable
 fun Modifier.dragSelect(
@@ -36,6 +37,7 @@ fun Modifier.dragSelect(
     selection: Set<String>,
     hit: (Offset, width: Int) -> String?,
     onSelect: (Set<String>) -> Unit,
+    onActive: (Boolean) -> Unit,
 ): Modifier {
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
@@ -43,6 +45,7 @@ fun Modifier.dragSelect(
     val chosen by rememberUpdatedState(selection)
     val find by rememberUpdatedState(hit)
     val select by rememberUpdatedState(onSelect)
+    val active by rememberUpdatedState(onActive)
     var speed by remember { mutableFloatStateOf(0f) }
     val drag = remember { Drag() }
 
@@ -89,9 +92,11 @@ fun Modifier.dragSelect(
             drag.position = down.position
             drag.width = size.width
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            select(if (drag.removing) drag.base - anchor else drag.base + anchor)
             var travelled = false
             try {
+                // Announced before the first selection, so nothing around reacts to it mid-gesture.
+                active(true)
+                select(if (drag.removing) drag.base - anchor else drag.base + anchor)
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
@@ -112,6 +117,7 @@ fun Modifier.dragSelect(
                 }
             } finally {
                 speed = 0f
+                active(false)
             }
         }
     }

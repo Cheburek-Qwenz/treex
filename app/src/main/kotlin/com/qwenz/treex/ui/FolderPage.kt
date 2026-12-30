@@ -180,6 +180,7 @@ fun FolderPage(model: AppModel, key: String, path: String, frame: Frame, show: (
             }
         },
         onSelect = model::setSelected,
+        onActive = { model.dragSelecting = it },
     )
 
     ListPage(counted ?: model.titleOfPath(path), frame, state, dragging) {

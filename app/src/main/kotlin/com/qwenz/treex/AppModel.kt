@@ -379,6 +379,9 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     val isSelecting get() = selecting || selection.isNotEmpty()
 
+    /** A finger is sliding over the items to select them. */
+    var dragSelecting by mutableStateOf(false)
+
     fun startSelecting() {
         selecting = true
     }

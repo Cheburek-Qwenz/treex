@@ -222,7 +222,9 @@ fun TreexApp(model: AppModel) {
                                 else -> model.selectTab(Tab.Browse)
                             }
                         },
-                        swipeBackEnabled = !model.searching && !model.isSelecting,
+                        // Turning it off takes a touch handler away from around the list, which cancels the
+                        // touch in progress: during a drag over the items that has to wait until the lift.
+                        swipeBackEnabled = !model.searching && (!model.isSelecting || model.dragSelecting),
                         transitionSpec = {
                             if (model.turbo) EnterTransition.None togetherWith ExitTransition.None
                             else if (changesTab()) fadeIn() togetherWith fadeOut()
