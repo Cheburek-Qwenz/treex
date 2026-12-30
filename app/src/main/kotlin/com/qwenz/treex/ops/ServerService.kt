@@ -28,7 +28,7 @@ class ServerService : Service() {
         val stop = PendingIntent.getService(
             this, 2, Intent(this, ServerService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE,
         )
-        val what = listOfNotNull(Servers.ftp?.let { "FTP :${it.port}" }, Servers.mcp?.let { "MCP :${it.port}" }).joinToString(", ")
+        val what = listOfNotNull(Servers.ftp?.let { "FTP :${it.port}" }, Servers.mcp?.let { "MCP :${it.port}" }, Servers.web?.let { "браузер :${it.port}" }).joinToString(", ")
         val notification = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_tree)
             .setContentTitle("Файлы доступны по сети")

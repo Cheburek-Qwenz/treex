@@ -5,6 +5,9 @@ import com.qwenz.treex.net.FtpServer
 import com.qwenz.treex.net.Jail
 import com.qwenz.treex.net.Json
 import com.qwenz.treex.net.McpServer
+import com.qwenz.treex.net.WebServer
+import com.qwenz.treex.fs.Found
+import com.qwenz.treex.fs.searchContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -26,6 +29,47 @@ class NetTest {
         assertEquals(value, Json.parse(Json.write(value)))
         assertThrows(IOException::class.java) { Json.parse("[".repeat(500)) }
         assertThrows(IOException::class.java) { Json.parse("{\"a\":") }
+    }
+
+    private fun http(port: Int, head: String, body: String = ""): String = Socket("127.0.0.1", port).use { socket ->
+        socket.getOutputStream().write("$head\r\nContent-Length: ${body.toByteArray().size}\r\n\r\n$body".toByteArray())
+        socket.getInputStream().readBytes().decodeToString()
+    }
+
+    @Test
+    fun webServerAsksForThePasswordAndNeverReplaces() {
+        val shared = temporary.newFolder("shared")
+        File(shared, "<x> & y.txt").writeText("hello")
+        File(temporary.root, "secret").writeText("no")
+        val auth = "Authorization: Basic " + java.util.Base64.getEncoder().encodeToString("treex:pw".toByteArray())
+        WebServer(0, Jail(shared), "treex", "pw", readOnly = false).use { server ->
+            server.start()
+            assertTrue(http(server.port, "GET / HTTP/1.1").startsWith("HTTP/1.1 401"))
+            val page = http(server.port, "GET / HTTP/1.1\r\n$auth")
+            assertTrue(page, "&lt;x&gt; &amp; y.txt" in page)
+            val file = http(server.port, "GET /%3Cx%3E%20%26%20y.txt HTTP/1.1\r\n$auth\r\nRange: bytes=1-3")
+            assertTrue(file, file.startsWith("HTTP/1.1 206") && file.endsWith("ell"))
+            assertTrue(http(server.port, "GET /%2e%2e/secret HTTP/1.1\r\n$auth").startsWith("HTTP/1.1 404"))
+            repeat(2) { assertTrue(http(server.port, "PUT /new.txt HTTP/1.1\r\n$auth", "data").startsWith("HTTP/1.1 201")) }
+            assertEquals("data", File(shared, "new (2).txt").readText())
+            val foreign = http(server.port, "PUT /bad.txt HTTP/1.1\r\n$auth\r\nHost: phone\r\nOrigin: http://evil", "x")
+            assertTrue(foreign, foreign.startsWith("HTTP/1.1 403"))
+            assertFalse(File(shared, "bad.txt").exists())
+        }
+        WebServer(0, Jail(shared), "treex", "pw", readOnly = true).use { server ->
+            server.start()
+            assertTrue(http(server.port, "PUT /no.txt HTTP/1.1\r\n$auth", "x").startsWith("HTTP/1.1 403"))
+        }
+    }
+
+    @Test
+    fun searchInsideFiles() {
+        val folder = temporary.newFolder("docs")
+        File(folder, "a.txt").writeText("one\ntwo Needle three")
+        File(folder, "bin").writeBytes(byteArrayOf(0) + "needle".toByteArray())
+        val found = mutableListOf<Found>()
+        searchContent(folder, "needle", showHidden = false, checkActive = {}) { found += it }
+        assertEquals(listOf("a.txt" to 2), found.map { it.file.name to it.line })
     }
 
     @Test

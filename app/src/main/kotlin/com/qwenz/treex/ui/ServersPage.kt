@@ -10,6 +10,7 @@ import com.qwenz.treex.ops.FTP_PORT
 import com.qwenz.treex.ops.FTP_USER
 import com.qwenz.treex.ops.MCP_PORT
 import com.qwenz.treex.ops.Servers
+import com.qwenz.treex.ops.WEB_PORT
 import io.github.neoruaa.glasmio.ui.GlasmioListRow
 
 @Composable
@@ -20,7 +21,7 @@ fun ServersPage(model: AppModel, frame: Frame) {
         model.message = "$label: скопировано"
     }
     // Read again whenever a server is switched.
-    val address = remember(Servers.ftp, Servers.mcp) { Servers.addresses().firstOrNull() }
+    val address = remember(Servers.ftp, Servers.mcp, Servers.web) { Servers.addresses().firstOrNull() }
 
     ListPage("Серверы", frame) {
         item("share") {
@@ -28,6 +29,17 @@ fun ServersPage(model: AppModel, frame: Frame) {
                 Choice("Всю память", !Servers.downloadsOnly, first = true) { Servers.chooseDownloadsOnly(false) }
                 Choice("Только Загрузки", Servers.downloadsOnly, first = false) { Servers.chooseDownloadsOnly(true) }
                 Toggle("Только чтение", Servers.readOnly, first = false) { Servers.chooseReadOnly(it) }
+            }
+        }
+        item("web") {
+            Group("В браузере", "Откройте адрес на компьютере в той же сети Wi-Fi: скачать и, если не «только чтение», загрузить. Не шифруется.") {
+                Toggle("Доступ из браузера", Servers.web != null, first = true) { Servers.setWeb(it) }
+                if (Servers.web != null) {
+                    val url = "http://${address ?: "127.0.0.1"}:$WEB_PORT"
+                    GlasmioListRow("Адрес", detail = url, onClick = { copy("Адрес", url) })
+                    GlasmioListRow("Логин", detail = FTP_USER, onClick = { copy("Логин", FTP_USER) })
+                    GlasmioListRow("Пароль", detail = Servers.password, onClick = { copy("Пароль", Servers.password) })
+                }
             }
         }
         item("ftp") {

@@ -9,6 +9,7 @@ import com.qwenz.treex.fs.Trash
 import com.qwenz.treex.net.FtpServer
 import com.qwenz.treex.net.Jail
 import com.qwenz.treex.net.McpServer
+import com.qwenz.treex.net.WebServer
 import java.io.File
 import java.io.IOException
 import java.net.Inet4Address
@@ -17,6 +18,7 @@ import java.security.SecureRandom
 
 const val FTP_PORT = 2121
 const val MCP_PORT = 8765
+const val WEB_PORT = 8080
 const val FTP_USER = "treex"
 
 /** The servers live as long as the process; a foreground service keeps it alive while one runs. */
@@ -27,6 +29,8 @@ object Servers {
         private set
     var mcp by mutableStateOf<McpServer?>(null)
         private set
+    var web by mutableStateOf<WebServer?>(null)
+        private set
     var readOnly by mutableStateOf(preferences.getBoolean("share_read_only", true))
         private set
     var downloadsOnly by mutableStateOf(preferences.getBoolean("share_downloads", false))
@@ -36,7 +40,7 @@ object Servers {
     var token by mutableStateOf(secret("mcp_token", 32))
         private set
 
-    val running get() = ftp != null || mcp != null
+    val running get() = ftp != null || mcp != null || web != null
 
     private fun secret(key: String, length: Int, renew: Boolean = false): String {
         if (!renew) preferences.getString(key, null)?.let { return it }
@@ -76,6 +80,13 @@ object Servers {
         update()
     }
 
+    fun setWeb(on: Boolean) {
+        web?.close()
+        web = null
+        if (on) start("веб-сервер") { web = WebServer(WEB_PORT, shared(), FTP_USER, password, readOnly).also { it.start() } }
+        update()
+    }
+
     private fun start(name: String, block: () -> Unit) {
         runCatching(block).onFailure { Hub.message = "Не получилось запустить $name: ${it.message}" }
     }
@@ -83,12 +94,14 @@ object Servers {
     fun stopAll() {
         setFtp(false)
         setMcp(false)
+        setWeb(false)
     }
 
     /** Running servers take new settings by starting again. */
     private fun restart() {
         if (ftp != null) setFtp(true)
         if (mcp != null) setMcp(true)
+        if (web != null) setWeb(true)
     }
 
     fun chooseReadOnly(value: Boolean) {

@@ -1,5 +1,7 @@
 package com.qwenz.treex
 
+import com.qwenz.treex.fs.entryOf
+import com.qwenz.treex.fs.searchContent
 import android.app.Application
 import android.net.Uri
 import android.os.Environment
@@ -723,6 +725,23 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         private set
     private var searchJob: Job? = null
 
+    /** Look inside text files instead of at names. */
+    var insideFiles by mutableStateOf(false)
+        private set
+
+    /** For what was found inside a file: the line that has it. */
+    val foundLines = mutableStateMapOf<String, String>()
+
+    /** Only folders the app reads itself can be looked into. */
+    val canSearchInside get() = !Zip.isInside(searchRoot) && File(searchRoot).canRead()
+
+    fun chooseInsideFiles(value: Boolean) {
+        insideFiles = value
+        val text = query
+        query = ""
+        search(text)
+    }
+
     // Picking a file for another app
 
     var picker by mutableStateOf<PickRequest?>(null)
@@ -755,9 +774,26 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         query = text
         searchJob?.cancel()
         results.clear()
+        foundLines.clear()
         searchRunning = text.isNotBlank()
         if (text.isBlank()) return
         val folder = searchRoot
+        if (insideFiles && canSearchInside) {
+            searchJob = viewModelScope.launch {
+                delay(350)
+                withContext(Dispatchers.IO) {
+                    searchContent(File(folder), text.trim(), showHidden, { ensureActive() }) { found ->
+                        val entry = entryOf(found.file)
+                        launch(Dispatchers.Main) {
+                            foundLines[entry.path] = "строка ${found.line}: ${found.text}"
+                            results.add(entry)
+                        }
+                    }
+                }
+                searchRunning = false
+            }
+            return
+        }
         val source = sourceFor(listOf(folder))
         searchJob = viewModelScope.launch {
             delay(200)

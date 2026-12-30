@@ -27,6 +27,11 @@ fun SearchResults(model: AppModel, padding: PaddingValues) {
     val results = model.results
     Box(Modifier.fillMaxSize().background(colors.groupedBackground)) {
         LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = padding) {
+            if (model.canSearchInside) item("inside") {
+                Segments(listOf("По именам", "Внутри файлов"), if (model.insideFiles) 1 else 0, Modifier.padding(bottom = 10.dp)) {
+                    model.chooseInsideFiles(it == 1)
+                }
+            }
             items(results.size, key = { results[it].path }) { index ->
                 val entry = results[index]
                 Row(
@@ -41,7 +46,7 @@ fun SearchResults(model: AppModel, padding: PaddingValues) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val folder = File(entry.path).parent.orEmpty().removePrefix(root).removePrefix("/")
-                    EntryBody(entry, false, entry.name, folder.ifEmpty { model.titleOfPath(root) })
+                    EntryBody(entry, false, entry.name, model.foundLines[entry.path] ?: folder.ifEmpty { model.titleOfPath(root) })
                 }
             }
             if (results.isEmpty()) {

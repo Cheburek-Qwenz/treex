@@ -110,7 +110,7 @@ fun HomePage(model: AppModel, frame: Frame) {
         if (model.picker == null) item("network") {
             Group("Сеть") {
                 GlasmioListRow(
-                    "Серверы FTP и MCP",
+                    "Серверы и доступ по Wi-Fi",
                     subtitle = if (Servers.running) "Работают" else null,
                     systemName = "antenna.radiowaves.left.and.right",
                     showTopSeparator = false,

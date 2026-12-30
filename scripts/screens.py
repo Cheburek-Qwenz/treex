@@ -519,6 +519,7 @@ def main():
     step("drag-select", drag_select)
     step("servers", servers)
     step("inspect", inspect_files)
+    step("web_and_grep", web_and_grep)
     step("elastic", elastic)
     step("customised", customised)
     step("install", install_bundle)
@@ -652,7 +653,7 @@ def save_apk():
     tap("Treex", last=True)
     shot("40-app")
     tap("Сохранить APK в Загрузки")
-    expect("/sdcard/Download/Treex 0.8.2.apk")
+    expect("/sdcard/Download/Treex 0.9.0.apk")
 
 
 def look_page():
@@ -893,7 +894,7 @@ def servers():
     import json
     import urllib.request
 
-    fresh("Серверы FTP и MCP")
+    fresh("Серверы и доступ по Wi-Fi")
     tap("FTP-сервер")
     tap("MCP-сервер")
     find("Токен")
@@ -942,6 +943,44 @@ def servers():
     tap("Подключиться")
     find("Demo")
     shot("56-ftp-client")
+
+
+def web_and_grep():
+    """The browser access from the computer's side, then a search inside files."""
+    import base64
+    import urllib.error
+    import urllib.request
+
+    shell("mkdir -p /sdcard/00Web && echo 'first line' > /sdcard/00Web/a.txt && echo 'the needle is here' >> /sdcard/00Web/a.txt")
+    fresh("Серверы и доступ по Wi-Fi")
+    tap("Доступ из браузера")
+    find("Пароль")
+    shot("61-web")
+    prefs = shell(f"cat /data/data/{PACKAGE}/shared_prefs/treex.xml")
+    password = re.search(r'name="ftp_password">([^<]+)<', prefs)[1]
+    adb("forward", "tcp:8080", "tcp:8080")
+    url = "http://127.0.0.1:8080/00Web"
+    try:
+        urllib.request.urlopen(url, timeout=60)
+        raise AssertionError("opened without a password")
+    except urllib.error.HTTPError as error:
+        assert error.code == 401, error.code
+    auth = {"Authorization": "Basic " + base64.b64encode(f"treex:{password}".encode()).decode()}
+    page = urllib.request.urlopen(urllib.request.Request(url, headers=auth), timeout=60).read().decode()
+    assert "a.txt" in page, page
+    data = urllib.request.urlopen(urllib.request.Request(url + "/a.txt", headers=auth), timeout=60).read()
+    assert b"needle" in data, data
+    tap("Доступ из браузера")
+
+    fresh()
+    tap_starting("Свободно")
+    tap("00Web")
+    tap("Поиск")
+    time.sleep(2)
+    type_text("needle")
+    tap("Внутри файлов")
+    find("a.txt")
+    shot("62-grep")
 
 
 def inspect_files():
