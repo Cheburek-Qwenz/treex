@@ -1,5 +1,6 @@
 package com.qwenz.treex.ui
 
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -161,7 +162,7 @@ private fun Modifier.scrollWhenNeeded(): Modifier {
 }
 
 /** The rows of the open menu that a sliding finger can choose between. */
-private class Slide {
+class Slide {
     class Target {
         var coordinates: LayoutCoordinates? = null
         var action: () -> Unit = {}
@@ -169,6 +170,10 @@ private class Slide {
 
     val targets = mutableListOf<Target>()
     var hovered by mutableStateOf<Target?>(null)
+
+    /** The row at a point of the window. */
+    fun at(point: Offset): Target? =
+        targets.firstOrNull { it.coordinates?.takeIf { row -> row.isAttached }?.boundsInRoot()?.contains(point) == true }
 }
 
 private val LocalSlide = compositionLocalOf<Slide?> { null }
@@ -204,10 +209,8 @@ private fun Modifier.slideToChoose(slide: Slide, scroll: ScrollState): Modifier 
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             if (scroll.maxValue > 0) return@awaitEachGesture
-            fun under(position: Offset): Slide.Target? {
-                val point = panel.coordinates?.takeIf { it.isAttached }?.localToRoot(position) ?: return null
-                return slide.targets.firstOrNull { it.coordinates?.takeIf { row -> row.isAttached }?.boundsInRoot()?.contains(point) == true }
-            }
+            fun under(position: Offset): Slide.Target? =
+                panel.coordinates?.takeIf { it.isAttached }?.localToRoot(position)?.let(slide::at)
             var slid = false
             slide.hovered = under(down.position)
             try {
@@ -238,12 +241,26 @@ private fun Modifier.slideToChoose(slide: Slide, scroll: ScrollState): Modifier 
 
 /** The one menu that can be open. It is drawn above everything by [MenuHost]. */
 class Menus {
+    /** A button that opens a menu when held, so one motion can open it and choose in it. */
+    class Anchor {
+        var coordinates: LayoutCoordinates? = null
+        var open: () -> Unit = {}
+    }
+
+    val slide = Slide()
+    val anchors = mutableListOf<Anchor>()
+
+    /** Lifting after a held choice must not count as a tap on the button, which would open it again. */
+    var ignoreOpeningUntil = 0L
+
     class Spec(val atBottom: Boolean, val content: @Composable ColumnScope.(close: () -> Unit) -> Unit)
 
     var current by mutableStateOf<Spec?>(null)
         private set
 
     fun open(atBottom: Boolean = false, content: @Composable ColumnScope.(close: () -> Unit) -> Unit) {
+        if (SystemClock.uptimeMillis() < ignoreOpeningUntil) return
+        slide.hovered = null
         current = Spec(atBottom, content)
     }
 
@@ -254,12 +271,84 @@ class Menus {
 
 val LocalMenus = compositionLocalOf { Menus() }
 
+/** Marks a button that [holdToOpen] may open by holding it or by dragging off it. */
+@Composable
+fun Modifier.menuAnchor(open: () -> Unit): Modifier {
+    val menus = LocalMenus.current
+    val anchor = remember { Menus.Anchor() }
+    anchor.open = open
+    DisposableEffect(menus) {
+        menus.anchors += anchor
+        onDispose { menus.anchors -= anchor }
+    }
+    return onGloballyPositioned { anchor.coordinates = it }
+}
+
+/**
+ * Put around everything. Holding a menu button, or dragging off it, opens its menu while the finger
+ * is still down; sliding then lights the rows up and lifting chooses one. A quick tap stays a tap.
+ */
+@Composable
+fun Modifier.holdToOpen(menus: Menus): Modifier {
+    val haptics = LocalHapticFeedback.current
+    val buzz by rememberUpdatedState(LocalLook.current.vibrate)
+    val area = remember { Slide.Target() }
+    return onGloballyPositioned { area.coordinates = it }.pointerInput(menus) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            fun inRoot(position: Offset) = area.coordinates?.takeIf { it.isAttached }?.localToRoot(position)
+            if (menus.current != null) return@awaitEachGesture
+            val point = inRoot(down.position) ?: return@awaitEachGesture
+            // The mark is the icon or label; the button around it is larger.
+            val slack = 14.dp.toPx()
+            val anchor = menus.anchors.lastOrNull {
+                it.coordinates?.takeIf { mark -> mark.isAttached }?.boundsInRoot()?.inflate(slack)?.contains(point) == true
+            } ?: return@awaitEachGesture
+            var lifted = false
+            withTimeoutOrNull(250) {
+                while (true) {
+                    val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
+                    if (change == null || !change.pressed) {
+                        lifted = true
+                        break
+                    }
+                    if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) break
+                }
+            }
+            if (lifted) return@awaitEachGesture
+            menus.ignoreOpeningUntil = 0L
+            anchor.open()
+            if (buzz) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            try {
+                while (true) {
+                    val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                    // Taken here so that neither the button nor anything under the finger reacts.
+                    change.consume()
+                    val row = inRoot(change.position)?.let(menus.slide::at)
+                    if (change.pressed) {
+                        if (row !== menus.slide.hovered) {
+                            menus.slide.hovered = row
+                            if (row != null && buzz) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                    } else {
+                        menus.ignoreOpeningUntil = SystemClock.uptimeMillis() + 300
+                        row?.action?.invoke()
+                        break
+                    }
+                }
+            } finally {
+                menus.slide.hovered = null
+            }
+        }
+    }
+}
+
 /** Under the header's buttons, or over the toolbar's last one. */
 @Composable
 fun MenuHost(menus: Menus) {
     val spec = menus.current ?: return
     BackHandler { menus.close() }
-    val slide = remember(spec) { Slide() }
+    val slide = menus.slide
     val scroll = rememberScrollState()
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, indication = null) { menus.close() })

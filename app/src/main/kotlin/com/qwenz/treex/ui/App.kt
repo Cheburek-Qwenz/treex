@@ -147,7 +147,7 @@ fun TreexApp(model: AppModel) {
             backdrop = backdrop,
             backLabel = "Назад",
         ) { backAction ->
-            Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().holdToOpen(menus)) {
                 GlasmioNavigationScaffold(
                     contentBackdrop = backdrop,
                     motion = motion,

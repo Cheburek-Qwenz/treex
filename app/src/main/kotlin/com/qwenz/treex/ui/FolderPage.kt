@@ -2,6 +2,7 @@ package com.qwenz.treex.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
@@ -131,18 +132,22 @@ fun FolderPage(model: AppModel, key: String, path: String, frame: Frame, show: (
             )
         } else {
             listOfNotNull(
-                if (archive) null else GlasmioHeaderAction("create", "plus", "Создать", {
-                    menus.open { close ->
-                        MenuRow("Новая папка", "folder.badge.plus") { close(); show(Dialog.Create(folder = true)) }
-                        MenuRow("Новый файл", "doc.badge.plus") { close(); show(Dialog.Create(folder = false)) }
+                if (archive) null else {
+                    val open = {
+                        menus.open { close ->
+                            MenuRow("Новая папка", "folder.badge.plus") { close(); show(Dialog.Create(folder = true)) }
+                            MenuRow("Новый файл", "doc.badge.plus") { close(); show(Dialog.Create(folder = false)) }
+                        }
                     }
-                }) {
-                    SfIcon("plus", null)
+                    GlasmioHeaderAction("create", "plus", "Создать", open) {
+                        Box(Modifier.menuAnchor(open)) { SfIcon("plus", null) }
+                    }
                 },
-                GlasmioHeaderAction("more", "ellipsis", "Ещё", {
-                    menus.open { close -> FolderMenu(model, path, show, close) }
-                }) {
-                    SfIcon("ellipsis", null)
+                run {
+                    val open = { menus.open { close -> FolderMenu(model, path, show, close) } }
+                    GlasmioHeaderAction("more", "ellipsis", "Ещё", open) {
+                        Box(Modifier.menuAnchor(open)) { SfIcon("ellipsis", null) }
+                    }
                 },
             )
         }

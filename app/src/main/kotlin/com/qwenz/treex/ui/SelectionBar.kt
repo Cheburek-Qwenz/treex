@@ -69,9 +69,8 @@ fun SelectionBar(model: AppModel, modifier: Modifier, show: (Dialog) -> Unit) {
 private fun RowScope.MoreAction(model: AppModel, enabled: Boolean, show: (Dialog) -> Unit) {
     val context = LocalContext.current
     val menus = LocalMenus.current
-    Action("ellipsis", "Ещё", enabled) {
-        menus.open(atBottom = true) { close -> MoreMenu(model, context, show, close) }
-    }
+    val open = { menus.open(atBottom = true) { close -> MoreMenu(model, context, show, close) } }
+    Action("ellipsis", "Ещё", enabled, anchor = if (enabled) Modifier.menuAnchor(open) else Modifier, onClick = open)
 }
 
 @Composable
@@ -125,8 +124,9 @@ private fun RowScope.Action(
     label: String,
     enabled: Boolean,
     destructive: Boolean = false,
+    anchor: Modifier = Modifier,
     onClick: () -> Unit,
-) = ActionFace(icon, label, enabled, destructive, Modifier.weight(1f), onClick)
+) = ActionFace(icon, label, enabled, destructive, Modifier.weight(1f).then(anchor), onClick)
 
 @Composable
 private fun ActionFace(

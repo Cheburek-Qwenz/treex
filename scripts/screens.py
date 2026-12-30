@@ -652,7 +652,7 @@ def save_apk():
     tap("Treex", last=True)
     shot("40-app")
     tap("Сохранить APK в Загрузки")
-    expect("/sdcard/Download/Treex 0.8.1.apk")
+    expect("/sdcard/Download/Treex 0.8.2.apk")
 
 
 def look_page():
@@ -832,6 +832,19 @@ def elastic():
     shell(f"input motionevent UP {x2} {y2}")
     time.sleep(2)
     assert on_screen("Сначала новые"), "sliding to a row and lifting did not choose it"
+    back()
+    # One motion: hold the header button, slide into the menu that opens, lift.
+    time.sleep(2)
+    bx, by = find("Ещё")
+    shell(f"input motionevent DOWN {bx} {by}")
+    time.sleep(1)
+    x, y = find("Сортировка")
+    for i in range(1, 6):
+        shell(f"input motionevent MOVE {bx + (x - bx) * i // 5} {by + (y - by) * i // 5}")
+    shot("59d-menu-one-motion")
+    shell(f"input motionevent UP {x} {y}")
+    time.sleep(2)
+    assert on_screen("Сначала новые"), "one motion from the button did not choose the row"
     back()
 
 
