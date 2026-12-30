@@ -164,6 +164,7 @@ fun FolderPage(model: AppModel, key: String, path: String, frame: Frame, show: (
     val dragging = Modifier.dragSelect(
         state,
         enabled = model.picker?.multiple != false,
+        vibrate = model.look.vibrate,
         order = order,
         selection = model.selection,
         hit = { point, width ->

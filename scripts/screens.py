@@ -350,7 +350,8 @@ def set_glass(enabled):
     shell(f"am force-stop {PACKAGE}")
     owner = shell(f"stat -c %u /data/data/{PACKAGE}").strip()
     folder = f"/data/data/{PACKAGE}/shared_prefs"
-    xml = f'<map><boolean name="glass" value="{str(enabled).lower()}" /></map>'
+    kind = 0 if enabled else 2
+    xml = "<map>" + "".join(f'<int name="{key}" value="{kind}" />' for key in ("bars", "menus", "dialogs")) + "</map>"
     shell(f"mkdir -p {folder} && echo '{xml}' > {folder}/treex.xml && chown -R {owner}:{owner} {folder} && restorecon -R {folder}")
 
 
@@ -517,6 +518,7 @@ def main():
     step("drag-select", drag_select)
     step("servers", servers)
     step("inspect", inspect_files)
+    step("elastic", elastic)
     step("customised", customised)
     step("install", install_bundle)
     step("pm-commands", pm_commands)
@@ -649,7 +651,7 @@ def save_apk():
     tap("Treex", last=True)
     shot("40-app")
     tap("Сохранить APK в Загрузки")
-    expect("/sdcard/Download/Treex 0.7.0.apk")
+    expect("/sdcard/Download/Treex 0.8.0.apk")
 
 
 def look_page():
@@ -663,6 +665,8 @@ def look_page():
     shot("42-own-color")
     scroll_to("Обводка панелей")
     shot("42b-glass-settings")
+    scroll_to("Вибрация при выделении")
+    shot("42c-motion-settings")
     scroll_to("Сетка")
     tap("Сетка")
     shot("43-look-list")
@@ -682,7 +686,7 @@ def customised():
     pathlib.Path("wall.png").write_bytes(png(1080, 2200))
     adb("push", "wall.png", "/sdcard/wall.png")
     home = f"/data/data/{PACKAGE}"
-    xml = ('<map><boolean name="glass" value="false" /><int name="appearance" value="2" />'
+    xml = ('<map><int name="bars" value="2" /><int name="menus" value="2" /><int name="dialogs" value="2" /><int name="appearance" value="2" />'
            '<int name="accent" value="7" /><float name="hue" value="28.0" /><boolean name="black" value="true" />'
            '<long name="wallpaper" value="1" /><float name="dim" value="0.55" /><boolean name="colorful" value="true" />'
            '<string name="favorites">/storage/emulated/0/Demo</string></map>')
@@ -798,6 +802,24 @@ def drag_select():
 
 def is_grid():
     return "grid\" value=\"true" in shell(f"cat /data/data/{PACKAGE}/shared_prefs/treex.xml")
+
+
+def elastic():
+    """A menu pulled by the finger follows it and stretches; letting go must not press a row."""
+    fresh()
+    tap_starting("Свободно")
+    tap("Demo")
+    tap("Ещё")
+    x, y = find("Консоль здесь")
+    shot("59-menu-rest")
+    shell(f"input motionevent DOWN {x} {y}")
+    for i in range(1, 7):
+        shell(f"input motionevent MOVE {x - 60 * i} {y + 120 * i}")
+    shot("59b-menu-pulled")
+    shell(f"input motionevent UP {x - 360} {y + 720}")
+    time.sleep(2)
+    assert on_screen("Консоль здесь"), "pulling the menu closed it or pressed a row"
+    back()
 
 
 def clear_field(length):

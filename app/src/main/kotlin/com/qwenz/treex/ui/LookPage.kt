@@ -35,6 +35,7 @@ import com.qwenz.treex.AppModel
 import com.qwenz.treex.Appearance
 import com.qwenz.treex.Bars
 import com.qwenz.treex.Material
+import com.qwenz.treex.Motion
 import com.qwenz.treex.Density
 import com.qwenz.treex.accentColor
 import io.github.neoruaa.glasmio.core.GlasmioTheme
@@ -103,22 +104,33 @@ fun LookPage(model: AppModel, frame: Frame) {
                         model.chooseSurfaces(surfaces.copy(dialogs = Material.entries[it]))
                     }
                     if (surfaces.menus != Material.Solid || surfaces.dialogs != Material.Solid) {
-                        var opacity by remember { mutableFloatStateOf(surfaces.opacity) }
-                        Text("Плотность панелей", style = GlasmioTheme.textStyles.body, color = GlasmioTheme.colors.content)
-                        GlasmioSlider(
-                            value = opacity,
-                            onValueChange = { opacity = it },
-                            modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Плотность панелей" },
-                            valueRange = .35f..1f,
-                            trackConfiguration = null,
-                            onValueChangeFinished = { model.chooseSurfaces(model.surfaces.copy(opacity = opacity)) },
-                        )
+                        Amount("Плотность панелей", surfaces.opacity, .35f..1f) { model.chooseSurfaces(model.surfaces.copy(opacity = it)) }
                     }
+                    if (surfaces.menus == Material.Glass || surfaces.dialogs == Material.Glass) {
+                        Amount("Размытие", surfaces.blur, 0f..30f) { model.chooseSurfaces(model.surfaces.copy(blur = it)) }
+                        Amount("Преломление на краях", surfaces.lens, 0f..2f) { model.chooseSurfaces(model.surfaces.copy(lens = it)) }
+                    }
+                    Amount("Скругление списков и окон", surfaces.corners, 8f..34f) {
+                        model.chooseSurfaces(model.surfaces.copy(corners = it))
+                    }
+                    Amount("Затемнение под окнами", surfaces.scrim, 0f..0.7f) { model.chooseSurfaces(model.surfaces.copy(scrim = it)) }
                 }
                 Toggle("Обводка панелей", surfaces.outline, first = false) { model.chooseSurfaces(surfaces.copy(outline = it)) }
-                Toggle("Анимация меню и окон", surfaces.animations, first = false) {
-                    model.chooseSurfaces(surfaces.copy(animations = it))
+                if (model.turbo) {
+                    GlasmioListRow("Выключить оптимизацию", systemName = "bolt.slash", showDisclosure = false, onClick = { model.chooseTurbo(false) })
                 }
+            }
+        }
+        item("motion") {
+            val surfaces = model.surfaces
+            Group("Живость", "Потяните открытое меню или окно пальцем: оно растянется и вернётся.") {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Kind("Появление меню и окон", Motion.entries.map { it.title }, surfaces.motion.ordinal) {
+                        model.chooseSurfaces(surfaces.copy(motion = Motion.entries[it]))
+                    }
+                    Amount("Растяжение", surfaces.stretch, 0f..3f) { model.chooseSurfaces(model.surfaces.copy(stretch = it)) }
+                }
+                Toggle("Вибрация при выделении", look.vibrate, first = false) { model.chooseLook(look.copy(vibrate = it)) }
             }
         }
         item("wallpaper") {
@@ -161,6 +173,8 @@ fun LookPage(model: AppModel, frame: Frame) {
                 Toggle("Разноцветные папки", look.colorfulFolders, first = false) {
                     model.chooseLook(look.copy(colorfulFolders = it))
                 }
+                Toggle("Дата под именем", look.showDate, first = false) { model.chooseLook(look.copy(showDate = it)) }
+                Toggle("Размер файла справа", look.showSize, first = false) { model.chooseLook(look.copy(showSize = it)) }
             }
         }
         item("density") {
@@ -194,6 +208,23 @@ private fun Kind(title: String, options: List<String>, selected: Int, onSelect: 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(title, style = GlasmioTheme.textStyles.body, color = GlasmioTheme.colors.content)
         Segments(options, selected, onSelect = onSelect)
+    }
+}
+
+/** A named slider that applies when the finger lifts. */
+@Composable
+private fun Amount(title: String, current: Float, range: ClosedFloatingPointRange<Float>, onChosen: (Float) -> Unit) {
+    var value by remember(current) { mutableFloatStateOf(current) }
+    Column {
+        Text(title, style = GlasmioTheme.textStyles.body, color = GlasmioTheme.colors.content)
+        GlasmioSlider(
+            value = value,
+            onValueChange = { value = it },
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = title },
+            valueRange = range,
+            trackConfiguration = null,
+            onValueChangeFinished = { onChosen(value) },
+        )
     }
 }
 

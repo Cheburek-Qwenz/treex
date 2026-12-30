@@ -19,6 +19,9 @@ data class Look(
     val density: Density = Density.Normal,
     val colorfulFolders: Boolean = false,
     val treeLines: Boolean = true,
+    val showDate: Boolean = true,
+    val showSize: Boolean = true,
+    val vibrate: Boolean = true,
     /** Set by the optimization switch, never saved. */
     val lite: Boolean = false,
 ) {
@@ -29,6 +32,7 @@ data class Look(
             .putFloat("hue", hue).putBoolean("black", black).putLong("wallpaper", wallpaper).putFloat("dim", dim)
             .putBoolean("grid", grid).putInt("density", density.ordinal)
             .putBoolean("colorful", colorfulFolders).putBoolean("lines", treeLines)
+            .putBoolean("date", showDate).putBoolean("size", showSize).putBoolean("vibrate", vibrate)
             .apply()
     }
 
@@ -42,6 +46,9 @@ data class Look(
             Density.entries.getOrElse(preferences.getInt("density", 1)) { Density.Normal },
             preferences.getBoolean("colorful", false),
             preferences.getBoolean("lines", true),
+            preferences.getBoolean("date", true),
+            preferences.getBoolean("size", true),
+            preferences.getBoolean("vibrate", true),
         )
     }
 }

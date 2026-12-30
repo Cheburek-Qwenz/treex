@@ -57,9 +57,11 @@ fun formatDate(millis: Long): String =
     if (millis <= 0) "" else dates.format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
 
 /** One slice of an inset grouped list, so a lazy list still looks like a single card. */
+@Composable
 fun Modifier.card(first: Boolean, last: Boolean, color: Color): Modifier {
-    val top = if (first) 24.dp else 0.dp
-    val bottom = if (last) 24.dp else 0.dp
+    val radius = (LocalSurfaces.current.corners - 2f).coerceAtLeast(0f).dp
+    val top = if (first) radius else 0.dp
+    val bottom = if (last) radius else 0.dp
     return clip(RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom))
         .background(color)
 }
@@ -136,8 +138,8 @@ fun FileRow(
         }
         val detail = when {
             look.density == Density.Compact -> null
-            !row.entry.isDirectory -> formatDate(row.entry.modified)
-            else -> folderDetail(row.entry, showHidden, counting = !look.lite)
+            !row.entry.isDirectory -> if (look.showDate) formatDate(row.entry.modified) else null
+            else -> folderDetail(row.entry, showHidden, counting = !look.lite, dated = look.showDate)
         }
         EntryBody(row.entry, selected, row.entry.name, detail)
         if (row.entry.isDirectory) {
@@ -159,7 +161,7 @@ fun objects(count: Int): String {
 }
 
 @Composable
-private fun folderDetail(entry: Entry, showHidden: Boolean, counting: Boolean): String {
+private fun folderDetail(entry: Entry, showHidden: Boolean, counting: Boolean, dated: Boolean): String {
     val key = "${entry.path}:${entry.modified}"
     val count by produceState<Pair<Int, Int>?>(counts.get(key), key, counting) {
         if (value == null && counting && !Zip.isInside(entry.path)) {
@@ -169,7 +171,7 @@ private fun folderDetail(entry: Entry, showHidden: Boolean, counting: Boolean): 
         }
     }
     val inside = count?.let { objects(if (showHidden) it.second else it.first) }
-    return listOfNotNull(inside, formatDate(entry.modified).ifEmpty { null }).joinToString(", ")
+    return listOfNotNull(inside, formatDate(entry.modified).takeIf { dated && it.isNotEmpty() }).joinToString(", ")
 }
 
 @Composable
@@ -212,7 +214,7 @@ fun androidx.compose.foundation.layout.RowScope.EntryBody(
             )
         }
     }
-    if (!entry.isDirectory) {
+    if (!entry.isDirectory && LocalLook.current.showSize) {
         val size = remember(entry.size) { Formatter.formatShortFileSize(context, entry.size) }
         Text(
             size,

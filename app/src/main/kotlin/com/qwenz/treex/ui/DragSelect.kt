@@ -33,6 +33,7 @@ import kotlin.math.abs
 fun Modifier.dragSelect(
     state: LazyListState,
     enabled: Boolean,
+    vibrate: Boolean,
     order: List<String>,
     selection: Set<String>,
     hit: (Offset, width: Int) -> String?,
@@ -46,6 +47,7 @@ fun Modifier.dragSelect(
     val find by rememberUpdatedState(hit)
     val select by rememberUpdatedState(onSelect)
     val active by rememberUpdatedState(onActive)
+    val buzz by rememberUpdatedState(vibrate)
     var speed by remember { mutableFloatStateOf(0f) }
     val drag = remember { Drag() }
 
@@ -91,7 +93,7 @@ fun Modifier.dragSelect(
             drag.removing = anchor in chosen
             drag.position = down.position
             drag.width = size.width
-            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            if (buzz) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             var travelled = false
             try {
                 // Announced before the first selection, so nothing around reacts to it mid-gesture.

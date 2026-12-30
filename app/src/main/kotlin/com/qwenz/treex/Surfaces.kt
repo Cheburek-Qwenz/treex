@@ -6,6 +6,8 @@ enum class Bars(val title: String) { Glass("Жидкое стекло"), Frosted
 
 enum class Material(val title: String) { Glass("Стекло с блюром"), Clear("Прозрачные"), Solid("Сплошные") }
 
+enum class Motion(val title: String) { Spring("Пружина"), Smooth("Плавно"), None("Без") }
+
 /** How the things floating over the files are drawn; each kind is chosen on its own. */
 data class Surfaces(
     val bars: Bars = Bars.Glass,
@@ -14,31 +16,48 @@ data class Surfaces(
     /** How solid the panels are when they are not plain opaque. */
     val opacity: Float = .82f,
     val outline: Boolean = true,
-    val animations: Boolean = true,
+    val motion: Motion = Motion.Spring,
+    /** How far menus and windows stretch after the finger; 0 keeps them still. */
+    val stretch: Float = 1f,
+    /** Blur radius of the glass menus and windows, in dp. */
+    val blur: Float = 14f,
+    /** Strength of the refraction at the edges of that glass. */
+    val lens: Float = 1f,
+    /** Corner radius of menus, windows and lists, in dp. */
+    val corners: Float = 26f,
+    /** How much a window darkens what is under it. */
+    val scrim: Float = .3f,
 ) {
     /** What the optimization switch leaves: nothing to sample, blend or animate. */
     fun optimized(on: Boolean) =
-        if (on) Surfaces(Bars.Solid, Material.Solid, Material.Solid, 1f, outline, animations = false) else this
+        if (on) copy(bars = Bars.Solid, menus = Material.Solid, dialogs = Material.Solid, opacity = 1f, motion = Motion.None, stretch = 0f)
+        else this
 
     fun save(preferences: SharedPreferences) {
         preferences.edit()
             .putInt("bars", bars.ordinal).putInt("menus", menus.ordinal).putInt("dialogs", dialogs.ordinal)
-            .putFloat("opacity", opacity).putBoolean("outline", outline).putBoolean("animations", animations)
+            .putFloat("opacity", opacity).putBoolean("outline", outline).putInt("motion", motion.ordinal)
+            .putFloat("stretch", stretch).putFloat("blur", blur).putFloat("lens", lens)
+            .putFloat("corners", corners).putFloat("scrim", scrim)
             .apply()
     }
 
     companion object {
+        /** Glass unless chosen otherwise here; the single "glass" switch of old versions is not carried over. */
         fun load(preferences: SharedPreferences): Surfaces {
-            // Versions before 0.7 had one switch for all glass.
-            val glass = preferences.getBoolean("glass", true)
-            fun material(key: String) = Material.entries.getOrElse(preferences.getInt(key, if (glass) 0 else 2)) { Material.Glass }
+            fun material(key: String) = Material.entries.getOrElse(preferences.getInt(key, 0)) { Material.Glass }
             return Surfaces(
-                Bars.entries.getOrElse(preferences.getInt("bars", if (glass) 0 else 2)) { Bars.Glass },
+                Bars.entries.getOrElse(preferences.getInt("bars", 0)) { Bars.Glass },
                 material("menus"),
                 material("dialogs"),
                 preferences.getFloat("opacity", .82f),
                 preferences.getBoolean("outline", true),
-                preferences.getBoolean("animations", true),
+                Motion.entries.getOrElse(preferences.getInt("motion", 0)) { Motion.Spring },
+                preferences.getFloat("stretch", 1f),
+                preferences.getFloat("blur", 14f),
+                preferences.getFloat("lens", 1f),
+                preferences.getFloat("corners", 26f),
+                preferences.getFloat("scrim", .3f),
             )
         }
     }
