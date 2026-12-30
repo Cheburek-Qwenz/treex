@@ -345,13 +345,14 @@ def launch():
     time.sleep(8)
 
 
-def set_glass(enabled):
+def set_glass(enabled, bars=None):
     """Writes the preference directly: a software GPU is too slow to walk the screens with glass."""
     shell(f"am force-stop {PACKAGE}")
     owner = shell(f"stat -c %u /data/data/{PACKAGE}").strip()
     folder = f"/data/data/{PACKAGE}/shared_prefs"
     kind = 0 if enabled else 2
-    xml = "<map>" + "".join(f'<int name="{key}" value="{kind}" />' for key in ("bars", "menus", "dialogs")) + "</map>"
+    xml = "<map>" + "".join(f'<int name="{key}" value="{kind}" />' for key in ("menus", "dialogs"))
+    xml += f'<int name="bars" value="{kind if bars is None else bars}" /></map>'
     shell(f"mkdir -p {folder} && echo '{xml}' > {folder}/treex.xml && chown -R {owner}:{owner} {folder} && restorecon -R {folder}")
 
 
@@ -826,7 +827,8 @@ def elastic():
 
 def glass_elastic():
     """The glass menu and window, pulled by the finger."""
-    set_glass(True)
+    # Only the menu and the window are glass: with the bars too the software GPU cannot keep up.
+    set_glass(True, bars=2)
     shell("settings put global hide_error_dialogs 0")
     launch()
 
