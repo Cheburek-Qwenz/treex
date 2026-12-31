@@ -737,6 +737,10 @@ def big_files_and_speed():
     back()
     fresh()
     tap("Оптимизация")
+    # The preference is written in the background; the next step must not stop the app before it lands.
+    time.sleep(3)
+    prefs = shell(f"cat /data/data/{PACKAGE}/shared_prefs/treex.xml")
+    assert 'name="turbo" value="false"' in prefs, prefs
 
 
 def updated():
