@@ -159,7 +159,7 @@ class McpServer(
                 mapOf(
                     "protocolVersion" to (params["protocolVersion"] ?: "2025-06-18"),
                     "capabilities" to mapOf("tools" to emptyMap<String, Any>()),
-                    "serverInfo" to mapOf("name" to "treex", "version" to "0.9.0"),
+                    "serverInfo" to mapOf("name" to "treex", "version" to "0.10.0"),
                 ),
             )
             "ping" -> result(emptyMap<String, Any>())

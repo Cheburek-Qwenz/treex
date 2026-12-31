@@ -97,9 +97,14 @@ fun HomePage(model: AppModel, frame: Frame) {
         if (model.picker == null) item("tools") {
             Group("Инструменты") {
                 GlasmioListRow(
+                    "Недавние файлы",
+                    systemName = "clock",
+                    showTopSeparator = false,
+                    onClick = { model.open(Page.Recent) },
+                )
+                GlasmioListRow(
                     "Что занимает место",
                     systemName = "chart.pie",
-                    showTopSeparator = false,
                     onClick = { model.open(Page.Usage(volumes.first().path)) },
                 )
                 GlasmioListRow("Дубликаты", systemName = "doc.on.doc", onClick = { model.open(Page.Duplicates) })

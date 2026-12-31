@@ -189,6 +189,7 @@ fun TreexApp(model: AppModel) {
                                         Page.Apps -> AppsPage(model, frame) { dialog = it }
                                         Page.Servers -> ServersPage(model, frame)
                                         Page.Ftp -> FtpPage(model, frame) { dialog = it }
+                                        Page.Recent -> RecentPage(model, frame)
                                         is Page.Hex -> HexPage(target.path, frame)
                                         is Page.Apk -> ApkPage(model, target.path, frame) { dialog = it }
                                     }

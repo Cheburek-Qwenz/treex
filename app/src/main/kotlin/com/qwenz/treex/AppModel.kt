@@ -65,6 +65,7 @@ sealed interface Page {
     data object Apps : Page
     data object Servers : Page
     data object Ftp : Page
+    data object Recent : Page
     data class Hex(val path: String) : Page
     data class Apk(val path: String) : Page
 }
@@ -125,6 +126,13 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     fun chooseAccent(value: Accent) {
         accent = value
         preferences.edit().putInt("accent", value.ordinal).apply()
+    }
+
+    fun choosePreset(preset: Preset) {
+        chooseAppearance(preset.appearance)
+        chooseAccent(preset.accent)
+        chooseSurfaces(preset.surfaces)
+        chooseLook(preset.look(look))
     }
 
     fun chooseSort(value: Sort) {
@@ -280,6 +288,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         Page.Apps -> "Приложения"
         Page.Servers -> "Серверы"
         Page.Ftp -> "FTP-клиент"
+        Page.Recent -> "Недавние"
         is Page.Hex -> File(page.path).name
         is Page.Apk -> "Разбор APK"
         is Page.Console -> "Консоль"

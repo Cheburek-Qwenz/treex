@@ -36,9 +36,11 @@ import com.qwenz.treex.Appearance
 import com.qwenz.treex.Bars
 import com.qwenz.treex.Material
 import com.qwenz.treex.Motion
+import com.qwenz.treex.Preset
 import com.qwenz.treex.Density
 import com.qwenz.treex.accentColor
 import io.github.neoruaa.glasmio.core.GlasmioTheme
+import io.github.neoruaa.glasmio.icons.SfIcon
 import io.github.neoruaa.glasmio.ui.GlasmioListRow
 import io.github.neoruaa.glasmio.ui.GlasmioSlider
 
@@ -50,6 +52,30 @@ fun LookPage(model: AppModel, frame: Frame) {
         if (uri != null) model.chooseWallpaper(uri)
     }
     ListPage("Оформление", frame) {
+        item("presets") {
+            Group("Готовые темы", "Меняет цвет, панели и список. Ваш фон остаётся.") {
+                Preset.entries.forEach { preset ->
+                    GlasmioListRow(
+                        preset.title,
+                        subtitle = preset.hint,
+                        leading = {
+                            Box(
+                                Modifier.size(24.dp).clip(RoundedCornerShape(7.dp))
+                                    .background(accentColor(preset.accent, look.hue, dark)),
+                            )
+                        },
+                        showTopSeparator = preset.ordinal != 0,
+                        showDisclosure = false,
+                        onClick = { model.choosePreset(preset) },
+                        trailing = {
+                            if (preset.matches(model.appearance, model.accent, model.surfaces, model.look)) {
+                                SfIcon("checkmark", "Выбрано", tint = GlasmioTheme.colors.accent, size = 18.dp)
+                            }
+                        },
+                    )
+                }
+            }
+        }
         item("theme") {
             Group("Тема") {
                 Appearance.entries.forEach { option ->

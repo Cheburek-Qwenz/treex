@@ -521,6 +521,9 @@ def main():
     step("inspect", inspect_files)
     step("web_and_grep", web_and_grep)
     step("elastic", elastic)
+    step("editor_tools", editor_tools)
+    step("recent_files", recent_files)
+    step("themes", themes)
     step("customised", customised)
     step("install", install_bundle)
     step("pm-commands", pm_commands)
@@ -653,7 +656,7 @@ def save_apk():
     tap("Treex", last=True)
     shot("40-app")
     tap("Сохранить APK в Загрузки")
-    expect("/sdcard/Download/Treex 0.9.0.apk")
+    expect("/sdcard/Download/Treex 0.10.0.apk")
 
 
 def look_page():
@@ -662,6 +665,7 @@ def look_page():
     scroll_to("Оформление")
     tap("Оформление")
     shot("41-look")
+    scroll_to("Свой")
     tap("Свой")
     find("Оттенок")
     shot("42-own-color")
@@ -1004,6 +1008,86 @@ def open_tools_fresh():
     launch()
     tap_starting("Свободно")
     tap("00Tools")
+
+def text_fields():
+    found = []
+    for node in nodes():
+        if node.get("class") == "android.widget.EditText":
+            x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
+            found.append(((x1 + x2) // 2, (y1 + y2) // 2))
+    return found
+
+
+def editor_tools():
+    """A script with colours: find in it, replace every match, save, undo."""
+    pathlib.Path("code.sh").write_bytes(
+        b'#!/system/bin/sh\n# greets twice\nname="alpha"\nif [ 1 -gt 0 ]; then\n  echo "alpha" 42\nfi\n')
+    adb("push", "code.sh", "/sdcard/00Tools/code.sh")
+    open_tools_fresh()
+    tap("code.sh")
+    find("Сохранить")
+    shot("61-editor-colours")
+    tap("Найти в тексте")
+    time.sleep(2)
+    x, y = text_fields()[0]
+    shell(f"input tap {x} {y}")
+    type_text("alpha")
+    find("1/2")
+    tap("Следующее")
+    find("2/2")
+    shot("61b-editor-find")
+    x, y = text_fields()[1]
+    shell(f"input tap {x} {y}")
+    type_text("omega")
+    tap("Все")
+    find("0/0")
+    shot("61c-editor-replaced")
+    tap("Сохранить")
+    time.sleep(2)
+    content = shell("cat /sdcard/00Tools/code.sh")
+    assert content.count("omega") == 2 and "alpha" not in content, content
+    tap("Отменить правку")
+    tap("Сохранить")
+    time.sleep(2)
+    content = shell("cat /sdcard/00Tools/code.sh")
+    assert content.count("alpha") == 2, content
+    tap("Перенос строк: нет")
+    find("Перенос строк: да")
+    shot("61d-editor-wrapped")
+    tap("Перенос строк: да")
+
+
+def recent_files():
+    shell("mkdir -p /sdcard/Download && echo hello > /sdcard/Download/newest.txt")
+    fresh("Недавние файлы")
+    find("newest.txt")
+    shot("62-recent")
+    tap("newest.txt")
+    find("Найти в тексте")
+    back()
+    find("newest.txt")
+
+
+def themes():
+    """Only themes with solid or frosted-free panels: glass would take the software GPU down."""
+    set_glass(False)
+    fresh()
+    tap("Настройки")
+    scroll_to("Оформление")
+    tap("Оформление")
+    find("Хакер")
+    shot("63-themes")
+    tap("Хакер")
+    time.sleep(3)
+    prefs = shell(f"cat /data/data/{PACKAGE}/shared_prefs/treex.xml")
+    assert 'name="bars" value="2"' in prefs and 'name="menus" value="2"' in prefs, prefs
+    shot("63b-theme-chosen")
+    fresh()
+    shot("63c-theme-home")
+    tap_starting("Свободно")
+    tap("00Tools")
+    shot("63d-theme-folder")
+    set_glass(False)
 
 try:
     chosen = os.environ.get("SCREENS_ONLY", "").split()
